@@ -1,0 +1,39 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repository.
+
+## Project
+
+One place to check on every data pipeline on the Raspberry Pi. Pipelines write a small
+status file after each run (`docs/status-contract.md`); a stdlib-only `pipelines` command
+on the Pi combines them with systemd and host state; a Mac app pulls that over a
+restricted SSH key and shows a summary and per-pipeline details. Plan and progress:
+`docs/plan.md`. Python with uv (`uv add`, `uv run`; never `pip install`).
+
+## Commands
+
+- Tests: `uv run pytest` · lint: `uv run ruff check . && uv run ruff format --check .`
+- Secrets scan before commit: `uv run pre-commit run --all-files`
+
+## Design rules
+
+- `contract.py`, `health.py` and `collect.py` run on the Pi's system Python: **stdlib
+  only, Python 3.11 syntax.** `tests/test_stdlib_only.py` enforces it.
+- The monitor reads status files, systemd and `/proc` only. It never reads a pipeline's
+  data, database, logs or secrets folders.
+- The contract is strict: unknown keys rejected, text fields are identifiers only. Don't
+  loosen it to fit a pipeline; fix the pipeline's writer.
+- Error messages name fields, never values from a file.
+- The Mac app validates everything from the Pi with `contract.py` and escapes all text.
+
+## Security
+
+- Raspberry Pi: follow `~/.claude/CLAUDE.md` and the `pi-security` skill. The user runs
+  every command on the Pi; give exact commands and say which output is safe to paste.
+- Never touch whoop-pipeline's files, user or services from this repo. Its entry in the
+  monitor config is added during whoop-pipeline's own step.
+- No new ports, nothing bound beyond 127.0.0.1. The `monitor` key is locked to one
+  command with `restrict`.
+- Develop and test against synthetic fixtures in `tests/fixtures/` only. Real status data
+  fetched from the Pi stays out of git and out of this session.
+- No user names, hostnames, IPs or emails in committed files: use `<user>@<pi>.local`.

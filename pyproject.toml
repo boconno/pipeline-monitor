@@ -1,0 +1,33 @@
+[project]
+name = "pipeline-monitor"
+version = "0.1.0"
+description = "One place to check on every data pipeline on the Raspberry Pi"
+readme = "README.md"
+# The Pi side runs on the Pi's system Python (3.11 or newer, stdlib only).
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+pipelines = "pipeline_monitor.collect:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.1.1",
+    "ruff>=0.17.2",
+]
+
+[tool.ruff]
+line-length = 100
+# The Pi side must run on Python 3.11, so keep the syntax 3.11-compatible everywhere.
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

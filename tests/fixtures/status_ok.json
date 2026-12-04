@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "pipeline": "example",
+  "updated_at": "2026-01-10T18:02:11+00:00",
+  "expected_interval_hours": 24,
+  "auth": {"ok": true, "checked_at": "2026-01-10T18:00:03+00:00", "error_code": null},
+  "runs": [
+    {
+      "started_at": "2026-01-10T18:00:00+00:00",
+      "finished_at": "2026-01-10T18:02:10+00:00",
+      "status": "success",
+      "trigger": "schedule",
+      "failed_step": null,
+      "error_type": null,
+      "rows_synced": 4,
+      "dbt": {"pass": 48, "warn": 0, "error": 0, "skip": 0, "failed_tests": []}
+    },
+    {
+      "started_at": "2026-01-09T18:00:00+00:00",
+      "finished_at": "2026-01-09T18:00:40+00:00",
+      "status": "failure",
+      "trigger": "schedule",
+      "failed_step": "plaid_sync",
+      "error_type": "PlaidAuthError",
+      "rows_synced": null,
+      "dbt": null
+    }
+  ]
+}

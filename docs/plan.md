@@ -1,0 +1,45 @@
+# Plan
+
+Goal: one place to check on every pipeline on the Pi (summary plus details per pipeline),
+without SSHing in each time, and without opening any ports.
+
+```
+Pi                                              Mac
+whoop run ─┐                                    Pipeline Monitor app (own window)
+amex run  ─┼─> /var/lib/pipeline-status/        │  fetches on open + every 5 min
+           │     <name>/status.json             │
+systemd ───┤                                    │  restricted SSH key: the Pi runs
+/proc ─────┴─> `pipelines --json` <─────────────┘  only `pipelines --json` for it
+```
+
+## Decisions
+
+- **Pipelines report on themselves.** Each one writes a status file in a fixed, strict
+  format (`docs/status-contract.md`). The monitor never reads a pipeline's data, logs or
+  secrets, which keeps each project's boundary intact (whoop-pipeline's especially).
+- **No new ports.** The Mac pulls the status over SSH using a dedicated key for a `monitor`
+  user on the Pi. That key is locked to one command (`restrict,command=...` in
+  `authorized_keys`): no shell, no terminal, no forwarding. If the key leaked, all it
+  could do is read pipeline statuses. Key-only SSH and root login settings don't change.
+- **The `monitor` user can't change its own keys:** its `.ssh` folder and
+  `authorized_keys` are owned by root.
+- **The Pi side is stdlib-only Python 3.11+**, run by the Pi's system Python. Nothing to
+  install, and nothing to keep updated beyond the OS.
+- **The Mac app is a local app with its own window** (pywebview: a native macOS web view,
+  no browser and no local server). It validates everything it receives with the same
+  contract code and escapes all text before showing it.
+- **Which units to watch is configured on the Pi** (`/etc/pipeline-monitor/pipelines.toml`).
+  whoop-pipeline's entry is added during whoop's own step, not before.
+
+## Steps (each one a commit for review)
+
+| # | Step | Repo | State |
+|---|---|---|---|
+| 1 | Repo, guardrails, status contract and health rules, tests | pipeline-monitor | done |
+| 2 | Pi side: `pipelines` command, setup script for the `monitor` user and status folders | pipeline-monitor | next |
+| 3 | Mac app: summary and per-pipeline views, fetch over the restricted key, `.app` launcher | pipeline-monitor | |
+| 4 | Status writer in amex-pipeline (Dagster run-status sensors), unit `ReadWritePaths` | amex-pipeline | |
+| 5 | Same for whoop-pipeline, in its own session (handoff: `docs/whoop-handoff.md`) | whoop-pipeline | |
+| 6 | Deploy: the user runs the setup on the Pi and installs the app | — | |
+
+Later, optional: alerts (email or push) for failures and staleness.

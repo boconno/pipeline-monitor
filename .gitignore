@@ -1,0 +1,27 @@
+# Python / uv
+.venv/
+__pycache__/
+
+# Secrets and local settings (the Mac app's config holds the Pi's address)
+.env
+.env.*
+config.toml
+*.pem
+*_ed25519
+*_ed25519.pub
+
+# Real status data fetched from the Pi never goes in git.
+# Synthetic examples live in tests/fixtures/ (committed).
+/data/
+*.json
+!/tests/fixtures/*.json
+!/.claude/settings.json
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Tool caches
+.ruff_cache/
+.pytest_cache/
+
+.DS_Store
