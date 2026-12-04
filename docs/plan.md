@@ -40,6 +40,9 @@ systemd ───┤                                    │  restricted SSH key:
 | 3 | Mac app: summary and per-pipeline views, fetch over the restricted key, `.app` launcher | pipeline-monitor | done |
 | 4 | Status writer in amex-pipeline (Dagster run-status sensors), unit `ReadWritePaths` | amex-pipeline (branch `pipeline-monitor-status`) | done |
 | 5 | Same for whoop-pipeline, in its own session (handoff: `docs/whoop-handoff.md`) | whoop-pipeline | next |
-| 6 | Deploy: the user runs the setup on the Pi and installs the app | — | |
+| 6 | Deploy: the user runs the setup on the Pi and installs the app | — | done for amex (2026-12-04) |
+
+Deployed 2026-12-04: Pi side (`ee5ca82`), amex status writer (amex `696695f`), Mac app
+installed in ~/Applications. Locked key verified: shell, commands and a TTY are refused.
 
 Later, optional: alerts (email or push) for failures and staleness.
