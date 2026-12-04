@@ -38,8 +38,8 @@ systemd ───┤                                    │  restricted SSH key:
 | 1 | Repo, guardrails, status contract and health rules, tests | pipeline-monitor | done |
 | 2 | Pi side: `pipelines` command, setup script for the `monitor` user and status folders | pipeline-monitor | done |
 | 3 | Mac app: summary and per-pipeline views, fetch over the restricted key, `.app` launcher | pipeline-monitor | done |
-| 4 | Status writer in amex-pipeline (Dagster run-status sensors), unit `ReadWritePaths` | amex-pipeline | next |
-| 5 | Same for whoop-pipeline, in its own session (handoff: `docs/whoop-handoff.md`) | whoop-pipeline | |
+| 4 | Status writer in amex-pipeline (Dagster run-status sensors), unit `ReadWritePaths` | amex-pipeline (branch `pipeline-monitor-status`) | done |
+| 5 | Same for whoop-pipeline, in its own session (handoff: `docs/whoop-handoff.md`) | whoop-pipeline | next |
 | 6 | Deploy: the user runs the setup on the Pi and installs the app | — | |
 
 Later, optional: alerts (email or push) for failures and staleness.
