@@ -1,0 +1,13 @@
+# Installed to /etc/pipeline-monitor/pipelines.toml by setup.sh (only if it doesn't exist).
+# Edit with: sudo -e /etc/pipeline-monitor/pipelines.toml, then rerun setup.sh so each
+# pipeline gets its status folder.
+#
+# Each pipeline adds its own entry during its own setup step. whoop-pipeline's entry is
+# added from the whoop-pipeline project, not here.
+
+status_root = "/var/lib/pipeline-status"
+
+[[pipeline]]
+name = "amex"                         # folder name: /var/lib/pipeline-status/amex/
+unit = "amex-dagster-daemon.service"  # the daemon to watch
+user = "amex"                         # the service user that writes the status file

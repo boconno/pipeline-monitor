@@ -27,6 +27,7 @@ TRIGGERS = frozenset({"schedule", "manual", "retry", "unknown"})
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:/\-]{0,127}$")
+UNIT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9@_.\-]{0,120}\.service$")
 
 
 class ContractError(ValueError):
@@ -98,9 +99,11 @@ def _obj(value: Any, field: str, required: set[str], optional: set[str] = frozen
     if missing := required - keys:
         raise ContractError(f"{field}: missing {', '.join(sorted(missing))}")
     if unknown := keys - required - optional:
-        # Key names come from the file, so cap what goes into the message.
-        shown = [k[:40] for k in sorted(map(str, unknown))[:5]]
-        raise ContractError(f"{field}: unknown keys {', '.join(shown)}")
+        # Key names come from the file: only echo short, identifier-like ones.
+        shown = sorted(k for k in unknown if IDENT_RE.fullmatch(k) and len(k) <= 40)[:5]
+        hidden = len(unknown) - len(shown)
+        names = ", ".join(shown + ([f"{hidden} other(s)"] if hidden else []))
+        raise ContractError(f"{field}: unknown keys {names}")
     return value
 
 

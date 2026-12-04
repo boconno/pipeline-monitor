@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).parents[1] / "src" / "pipeline_monitor"
-PI_MODULES = ["contract.py", "health.py", "collect.py"]
+PI_MODULES = ["contract.py", "health.py", "report.py", "collect.py"]
 
 
 def _imports(path: Path) -> set[str]:
