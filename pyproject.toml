@@ -5,10 +5,13 @@ description = "One place to check on every data pipeline on the Raspberry Pi"
 readme = "README.md"
 # The Pi side runs on the Pi's system Python (3.11 or newer, stdlib only).
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "pywebview>=5",
+]
 
 [project.scripts]
 pipelines = "pipeline_monitor.collect:main"
+pipeline-monitor = "pipeline_monitor.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]

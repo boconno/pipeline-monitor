@@ -18,6 +18,21 @@ uv run ruff check . && uv run ruff format --check .
 uv run pre-commit install        # gitleaks and lint on every commit
 ```
 
+## On the Mac
+
+```sh
+uv run pipeline-monitor app --demo                         # try it with synthetic data
+uv run pipeline-monitor setup --host monitor@<pi>.local    # once the Pi side is set up
+uv run pipeline-monitor install-app                        # adds "Pipeline Monitor" to ~/Applications
+uv run pipeline-monitor status                             # the same report, in the terminal
+```
+
+The app opens its own window, shows the last report straight away, then fetches a fresh
+one (and again every 5 minutes, or with Refresh / ⌘R). If the Pi can't be reached, it
+says why and keeps showing the last report with its age. Settings live in
+`~/.config/pipeline-monitor/config.toml`; the last report is cached (0600) in
+`~/Library/Application Support/pipeline-monitor/`.
+
 ## On the Pi
 
 `pipelines` prints a table; `pipelines --json` prints the validated status for the Mac
