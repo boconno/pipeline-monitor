@@ -45,7 +45,7 @@ Only the `.pub` file goes to the Pi, never the private key.
 
 ```sh
 git bundle list-heads ~/pipeline-monitor.bundle          # expect refs/heads/main
-git clone -q ~/pipeline-monitor.bundle ~/pipeline-monitor-src
+git clone -q -b main ~/pipeline-monitor.bundle ~/pipeline-monitor-src   # -b: the bundle has no HEAD
 sudo ~/pipeline-monitor-src/deploy/raspberry-pi/setup.sh --key ~/pipeline_monitor_ed25519.pub
 rm -rf ~/pipeline-monitor-src ~/pipeline-monitor.bundle ~/pipeline_monitor_ed25519.pub
 ```
