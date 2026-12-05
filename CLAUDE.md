@@ -14,6 +14,8 @@ restricted SSH key and shows a summary and per-pipeline details. Plan and progre
 
 - Tests: `uv run pytest` · lint: `uv run ruff check . && uv run ruff format --check .`
 - Secrets scan before commit: `uv run pre-commit run --all-files`
+- Changes to `view.py` or `app.py`: also `PIPELINE_MONITOR_GUI=1 uv run pytest tests/test_gui.py`
+  (a hidden real window; the static HTML tests can't see the pywebview bridge)
 
 ## Design rules
 

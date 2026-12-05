@@ -414,6 +414,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .refresh:hover, .back:hover { background: var(--hover); }
 .refresh[disabled] { opacity: .6; cursor: progress; }
 .back { margin-bottom: 12px; }
+#client-problem { max-width: 936px; margin: 14px auto 0; }
 .banner { background: var(--surface); border: 1px solid var(--critical); border-left-width: 4px;
   border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }
 .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px;
@@ -504,11 +505,25 @@ function paint(body) {
   }
   if (!document.getElementById("view-" + current)) show("summary");
 }
+function problem(message) {
+  // Shown outside #app so a repaint can't hide it; also sent to the app's log.
+  const box = document.getElementById("client-problem");
+  box.textContent = message;
+  box.hidden = false;
+  try { window.pywebview.api.client_error(message); } catch (e) { /* no bridge to log to */ }
+}
+function clearProblem() { document.getElementById("client-problem").hidden = true; }
 async function refresh() {
   const button = document.querySelector("[data-action=refresh]");
   if (button) { button.disabled = true; button.textContent = "Refreshing…"; }
-  try { paint(await window.pywebview.api.refresh()); }
-  catch (e) { if (button) { button.disabled = false; button.textContent = "Refresh"; } }
+  try {
+    paint(await window.pywebview.api.refresh());
+    clearProblem();
+  } catch (e) {
+    problem("Refresh failed inside the app (" + (e && e.name || "error") + "). " +
+            "Details: ~/Library/Logs/pipeline-monitor.log");
+    if (button) { button.disabled = false; button.textContent = "Refresh"; }
+  }
 }
 document.addEventListener("click", (event) => {
   const viewEl = event.target.closest("[data-view]");
@@ -519,17 +534,43 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") show("summary");
   if ((event.metaKey || event.ctrlKey) && event.key === "r") { event.preventDefault(); refresh(); }
 });
-window.addEventListener("pywebviewready", async () => {
-  paint(await window.pywebview.api.render());
-  refresh();
-  const minutes = await window.pywebview.api.refresh_minutes();
-  setInterval(refresh, minutes * 60 * 1000);
-  // Re-render every 30 s so "5 min ago" stays true between fetches.
-  setInterval(async () => paint(await window.pywebview.api.render()), 30 * 1000);
-});
+let started = false;
+async function boot() {
+  if (started || !(window.pywebview && window.pywebview.api && window.pywebview.api.refresh)) {
+    return;
+  }
+  started = true;
+  try {
+    paint(await window.pywebview.api.render());
+    refresh();
+    const minutes = await window.pywebview.api.refresh_minutes();
+    setInterval(refresh, minutes * 60 * 1000);
+    // Re-render every 30 s so "5 min ago" stays true between fetches.
+    setInterval(async () => {
+      try { paint(await window.pywebview.api.render()); } catch (e) { /* next tick */ }
+    }, 30 * 1000);
+  } catch (e) {
+    problem("The app couldn't start its refresh loop (" + (e && e.name || "error") + ").");
+  }
+}
+window.addEventListener("pywebviewready", boot);
+boot();  // in case the bridge was ready before this script ran
+setTimeout(() => {
+  if (!started) {
+    problem("The app's bridge to Python didn't start, so it can't refresh. " +
+            "Details: ~/Library/Logs/pipeline-monitor.log");
+  }
+}, 8000);
 """
 
-CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+# 'unsafe-eval' is required by pywebview's own bridge, which builds the Python-calling
+# functions with `new Function(...)` (webview/js/api.js). Without it the bridge never
+# appears and the window can't refresh. Nothing can be fetched or loaded from anywhere
+# (default-src 'none'), and every piece of text in the page is escaped.
+CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; "
+    "script-src 'unsafe-inline' 'unsafe-eval'; img-src data:"
+)
 
 
 def page(body: str) -> str:
@@ -538,6 +579,7 @@ def page(body: str) -> str:
         f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
         "<title>Pipeline Monitor</title>"
         f"<style>{CSS}</style></head><body>"
+        '<div id="client-problem" class="banner" role="alert" hidden></div>'
         f'<main id="app">{body}</main>'
         f"<script>{JS}</script></body></html>"
     )

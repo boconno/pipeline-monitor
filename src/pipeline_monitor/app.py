@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import sys
 import threading
 from datetime import UTC, datetime
 
@@ -47,6 +48,11 @@ class Api:
     def render(self) -> str:
         return render_body(self._snap)
 
+    def client_error(self, message: str) -> None:
+        """A problem the page hit (its own messages only); goes to the app's log file."""
+        text = "".join(c for c in str(message)[:300] if c.isprintable())
+        print(f"{datetime.now(UTC):%Y-%m-%d %H:%M:%S}Z page: {text}", file=sys.stderr, flush=True)
+
     def refresh_minutes(self) -> int:
         return self._settings.refresh_minutes if self._settings else DEFAULT_REFRESH_MINUTES
 
@@ -70,6 +76,7 @@ class Api:
                 self._cache_save(report, now)
         except FetchError as exc:
             self._snap = Snapshot(self._snap.report, self._snap.fetched_at, str(exc))
+            self.client_error(f"fetch failed: {exc}")
         finally:
             self._lock.release()
         return self.render()
