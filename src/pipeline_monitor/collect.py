@@ -367,6 +367,12 @@ def format_table(report: Report, now: datetime) -> str:
             lines.extend(f"  - {reason}" for reason in reasons)
     if not report.pipelines:
         lines.append("(no pipelines configured in the monitor config)")
+    if any(p.status_detail == "permission denied" for p in report.pipelines):
+        lines.append("")
+        lines.append(
+            "Status files are readable only by the pipeline-status group. "
+            "Run: sudo -u monitor pipelines"
+        )
     return "\n".join(lines)
 
 

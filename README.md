@@ -35,5 +35,6 @@ says why and keeps showing the last report with its age. Settings live in
 
 ## On the Pi
 
-`pipelines` prints a table; `pipelines --json` prints the validated status for the Mac
+`sudo -u monitor pipelines` prints a table (status files are readable by the monitor's
+group only); `pipelines --json` prints the validated status for the Mac
 app. Setup: [`deploy/raspberry-pi/README.md`](deploy/raspberry-pi/README.md).

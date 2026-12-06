@@ -60,7 +60,7 @@ to the SSH config, and that's a decision to make first.
 ## 4. Check (Pi)
 
 ```sh
-pipelines
+sudo -u monitor pipelines        # status files are readable by the monitor's group only
 id monitor
 sudo ls -la /var/lib/pipeline-monitor/.ssh
 sudo cut -c1-60 /var/lib/pipeline-monitor/.ssh/authorized_keys

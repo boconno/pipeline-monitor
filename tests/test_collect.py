@@ -338,3 +338,18 @@ def test_runs_under_isolated_python(setup):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("example example")
+
+
+def test_table_explains_permission_denied(setup):
+    from dataclasses import replace
+
+    report = _report(setup)
+    denied = replace(
+        report.pipelines[0],
+        status=None,
+        status_error="unreadable",
+        status_detail="permission denied",
+    )
+    table = format_table(replace(report, pipelines=(denied,)), NOW)
+    assert "sudo -u monitor pipelines" in table
+    assert "sudo -u monitor" not in format_table(report, NOW)
