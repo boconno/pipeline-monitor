@@ -62,6 +62,7 @@ for now (the user's choice).
 | 8 | Summary file contract, `pipeline-summaries --json` on the Pi, a second locked key (`monitor-data`) | pipeline-monitor | done (not deployed) |
 | 9 | Summary writer: spend per day/week and category, per month | amex-pipeline | done (not deployed) |
 | 10 | Summary writer: presence share and people tracked per hour | radar-activity | done (not deployed) |
-| 11 | Data charts in the app (in memory only) | pipeline-monitor | next |
+| 11 | Data charts in the app (in memory only): stacked category columns, a category ranking, hourly heatmaps, columns | pipeline-monitor | done (not deployed) |
+| 12 | Deploy steps 8-11 in one Pi session: pipeline-monitor `setup.sh --data-key`, then amex (fetch + `reset --hard` once) and radar updates | — | next |
 
 Later, optional: alerts (email or push) for failures and staleness.

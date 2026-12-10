@@ -148,3 +148,106 @@ def demo_report(now: datetime | None = None) -> Report:
         ],
     }
     return parse_report(doc)
+
+
+# --- data summaries (synthetic) --------------------------------------------------------
+
+_DEMO_CATEGORIES = {
+    "groceries": 38.0,
+    "restaurants": 26.0,
+    "coffee": 6.0,
+    "food_delivery": 22.0,
+    "rideshare": 15.0,
+    "subscriptions": 12.0,
+    "travel": 140.0,
+    "electronics": 90.0,
+}
+
+
+def demo_summaries(now: datetime | None = None):
+    """Made-up totals in the summary contract's shape, for `app --demo` and the tests."""
+    from pipeline_monitor.summary import parse_summary_report
+
+    now = now or datetime.now(UTC)
+    rng = random.Random(11)
+    today = now.date()
+    daily, weekly, monthly = [], {}, {}
+    for back in range(89, -1, -1):
+        day = today - timedelta(days=back)
+        for category, typical in _DEMO_CATEGORIES.items():
+            chance = 0.05 if typical > 80 else 0.35
+            if rng.random() < chance:
+                value = round(typical * rng.uniform(0.4, 1.6), 2)
+                daily.append([day.isoformat(), category, value])
+                week = (day - timedelta(days=day.weekday())).isoformat()
+                weekly[(week, category)] = round(weekly.get((week, category), 0) + value, 2)
+                month = day.replace(day=1).isoformat()
+                monthly[month] = round(monthly.get(month, 0) + value, 2)
+    hours_presence, hours_people = [], []
+    start = now.replace(minute=0, second=0, microsecond=0) - timedelta(days=14)
+    for h in range(14 * 24):
+        t = start + timedelta(hours=h)
+        local_hour = t.astimezone().hour
+        busy = 7 <= local_hour <= 9 or 18 <= local_hour <= 23
+        share = min(100.0, max(0.0, (70 if busy else 8) + rng.uniform(-15, 15)))
+        hours_presence.append([t.isoformat(), None, round(share, 1)])
+        hours_people.append([t.isoformat(), None, round(share / 100 * rng.uniform(0.8, 1.9), 2)])
+
+    def entry(name, series):
+        summary = {
+            "schema_version": 1,
+            "pipeline": name,
+            "updated_at": now.isoformat(),
+            "series": series,
+        }
+        return {"name": name, "summary": summary, "error": None, "detail": None}
+
+    return parse_summary_report(
+        {
+            "report_version": 1,
+            "collected_at": now.isoformat(),
+            "pipelines": [
+                entry(
+                    "cards",
+                    [
+                        {
+                            "name": "daily_spend_by_category",
+                            "grain": "day",
+                            "unit": "usd",
+                            "points": daily,
+                        },
+                        {
+                            "name": "weekly_spend_by_category",
+                            "grain": "week",
+                            "unit": "usd",
+                            "points": [[w, k, v] for (w, k), v in sorted(weekly.items())],
+                        },
+                        {
+                            "name": "monthly_spend",
+                            "grain": "month",
+                            "unit": "usd",
+                            "points": [[m, None, v] for m, v in sorted(monthly.items())],
+                        },
+                    ],
+                ),
+                entry(
+                    "sleep",
+                    [
+                        {
+                            "name": "presence_share",
+                            "grain": "hour",
+                            "unit": "percent",
+                            "points": hours_presence,
+                        },
+                        {
+                            "name": "people_tracked",
+                            "grain": "hour",
+                            "unit": "count",
+                            "points": hours_people,
+                        },
+                    ],
+                ),
+                {"name": "weather", "summary": None, "error": "missing", "detail": None},
+            ],
+        }
+    )

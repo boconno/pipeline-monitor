@@ -20,6 +20,7 @@ from pipeline_monitor.fetch import FetchError, fetch_report, load_cache, save_ca
 from pipeline_monitor.health import Level
 from pipeline_monitor.settings import (
     CONFIG_FILE,
+    DEFAULT_DATA_KEY,
     DEFAULT_KEY,
     DEFAULT_REFRESH_MINUTES,
     Settings,
@@ -37,7 +38,10 @@ LOG_FILE = Path.home() / "Library" / "Logs" / "pipeline-monitor.log"
 def cmd_setup(args: argparse.Namespace) -> int:
     try:
         settings = Settings(
-            validate_target(args.host), Path(args.key).expanduser(), args.refresh_minutes
+            validate_target(args.host),
+            Path(args.key).expanduser(),
+            args.refresh_minutes,
+            Path(args.data_key).expanduser(),
         )
         save_settings(settings)
     except SettingsError as exc:
@@ -46,6 +50,11 @@ def cmd_setup(args: argparse.Namespace) -> int:
     print(f"Saved {CONFIG_FILE}")
     if not settings.key.exists():
         print(f"Note: no key at {settings.key} yet (see deploy/raspberry-pi/README.md, step 1)")
+    if not settings.data_key.exists():
+        print(
+            f"Note: no data key at {settings.data_key} yet: data charts stay off until it exists "
+            "(see deploy/raspberry-pi/README.md, 'Adding the data key')"
+        )
     return 0
 
 
@@ -130,6 +139,9 @@ def main(argv: list[str] | None = None) -> int:
     setup.add_argument("--host", required=True, help="monitor@<pi>.local")
     setup.add_argument("--key", default=str(DEFAULT_KEY), help="the monitor's private key")
     setup.add_argument("--refresh-minutes", type=int, default=DEFAULT_REFRESH_MINUTES)
+    setup.add_argument(
+        "--data-key", default=str(DEFAULT_DATA_KEY), help="the monitor-data private key"
+    )
     setup.set_defaults(func=cmd_setup)
 
     sub.add_parser("status", help="fetch once and print the table").set_defaults(func=cmd_status)

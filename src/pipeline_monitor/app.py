@@ -7,8 +7,16 @@ import sys
 import threading
 from datetime import UTC, datetime
 
-from pipeline_monitor.demo import demo_report
-from pipeline_monitor.fetch import FetchError, fetch_report, load_cache, save_cache
+from pipeline_monitor.data_view import DataSnapshot
+from pipeline_monitor.demo import demo_report, demo_summaries
+from pipeline_monitor.fetch import (
+    DataNotSetUp,
+    FetchError,
+    fetch_report,
+    fetch_summaries,
+    load_cache,
+    save_cache,
+)
 from pipeline_monitor.settings import DEFAULT_REFRESH_MINUTES, Settings
 from pipeline_monitor.view import Snapshot, page, render_body
 
@@ -17,6 +25,8 @@ class Api:
     """Methods the page calls through `window.pywebview.api`.
 
     pywebview exposes public attributes to the page, so all state is underscore-private.
+
+    Data summaries (`self._data`) live in memory only: never cached, saved or logged.
     """
 
     def __init__(
@@ -26,6 +36,7 @@ class Api:
         settings_error: str | None = None,
         demo: bool = False,
         fetch=fetch_report,
+        fetch_data=fetch_summaries,
         cache_load=load_cache,
         cache_save=save_cache,
     ) -> None:
@@ -33,10 +44,14 @@ class Api:
         self._settings_error = settings_error
         self._demo = demo
         self._fetch = fetch
+        self._fetch_data = fetch_data
         self._cache_save = cache_save
         self._lock = threading.Lock()
+        self._data: DataSnapshot | None = None
         if demo:
-            self._snap = Snapshot(demo_report(), datetime.now(UTC), None, demo=True)
+            now = datetime.now(UTC)
+            self._snap = Snapshot(demo_report(), now, None, demo=True)
+            self._data = DataSnapshot(demo_summaries(now), now, None)
         else:
             cached = cache_load()
             self._snap = Snapshot(
@@ -46,7 +61,7 @@ class Api:
             )
 
     def render(self) -> str:
-        return render_body(self._snap)
+        return render_body(self._snap, data=self._data)
 
     def client_error(self, message: str) -> None:
         """A problem the page hit (its own messages only); goes to the app's log file."""
@@ -58,7 +73,9 @@ class Api:
 
     def refresh(self) -> str:
         if self._demo:
-            self._snap = Snapshot(demo_report(), datetime.now(UTC), None, demo=True)
+            now = datetime.now(UTC)
+            self._snap = Snapshot(demo_report(), now, None, demo=True)
+            self._data = DataSnapshot(demo_summaries(now), now, None)
             return self.render()
         if self._settings is None:
             self._snap = Snapshot(self._snap.report, self._snap.fetched_at, self._settings_error)
@@ -68,18 +85,40 @@ class Api:
             with self._lock:
                 return self.render()
         try:
+            self._refresh_status()
+            self._refresh_data()
+        finally:
+            self._lock.release()
+        return self.render()
+
+    def _refresh_status(self) -> None:
+        try:
             report = self._fetch(self._settings)
             now = datetime.now(UTC)
             self._snap = Snapshot(report, now, None)
             # The cache is a convenience; the window still shows the fresh report.
+            # Statuses only: the data summaries never go in it.
             with contextlib.suppress(OSError):
                 self._cache_save(report, now)
         except FetchError as exc:
             self._snap = Snapshot(self._snap.report, self._snap.fetched_at, str(exc))
             self.client_error(f"fetch failed: {exc}")
-        finally:
-            self._lock.release()
-        return self.render()
+
+    def _refresh_data(self) -> None:
+        """Summaries over the data key, into memory. A failure keeps the last good ones."""
+        previous = self._data
+        try:
+            report = self._fetch_data(self._settings)
+            self._data = DataSnapshot(report, datetime.now(UTC), None)
+        except DataNotSetUp:
+            self._data = DataSnapshot(None, None, None, off=True)
+        except FetchError as exc:
+            # The message names the problem, never a value (fetch.py builds it that way).
+            keep = previous if previous is not None and not previous.off else None
+            self._data = DataSnapshot(
+                keep.report if keep else None, keep.fetched_at if keep else None, str(exc)
+            )
+            self.client_error(f"data fetch failed: {exc}")
 
 
 def run_app(api: Api) -> None:

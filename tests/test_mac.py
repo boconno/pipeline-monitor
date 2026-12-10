@@ -11,7 +11,7 @@ from conftest import NOW
 
 from pipeline_monitor import cli
 from pipeline_monitor.app import Api
-from pipeline_monitor.demo import demo_report
+from pipeline_monitor.demo import demo_report, demo_summaries
 from pipeline_monitor.fetch import (
     Completed,
     FetchError,
@@ -28,7 +28,8 @@ from pipeline_monitor.settings import Settings, SettingsError, load_settings, sa
 def settings(tmp_path):
     key = tmp_path / "monitor_key"
     key.write_text("not a real key")
-    return Settings("monitor@testpi", key, 5)
+    # A data key path in tmp: tests never pick up a real key from ~/.ssh.
+    return Settings("monitor@testpi", key, 5, tmp_path / "data_key")
 
 
 def ok_runner(report=None):
@@ -175,11 +176,12 @@ def test_missing_cache_is_none(tmp_path):
 # --- the app's API ---------------------------------------------------------------------
 
 
-def make_api(settings, fetch, cached=None):
+def make_api(settings, fetch, cached=None, fetch_data=None):
     saved = []
     api = Api(
         settings,
         fetch=fetch,
+        fetch_data=fetch_data or (lambda s: demo_summaries(NOW)),
         cache_load=lambda: cached,
         cache_save=lambda report, when: saved.append(when),
     )
@@ -218,7 +220,7 @@ def test_api_demo_never_fetches():
     def no(_):
         raise AssertionError("demo must not connect")
 
-    api = Api(None, demo=True, fetch=no)
+    api = Api(None, demo=True, fetch=no, fetch_data=no)
     assert "demo data" in api.refresh()
 
 
@@ -250,9 +252,13 @@ def test_cli_setup(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("pipeline_monitor.settings.CONFIG_FILE", path)
     monkeypatch.setattr("pipeline_monitor.cli.save_settings", lambda s: save_settings(s, path))
     key = tmp_path / "k"
-    assert cli.main(["setup", "--host", "monitor@testpi", "--key", str(key)]) == 0
-    assert load_settings(path).target == "monitor@testpi"
-    assert "no key at" in capsys.readouterr().out
+    data_key = tmp_path / "dk"
+    argv = ["setup", "--host", "monitor@testpi", "--key", str(key), "--data-key", str(data_key)]
+    assert cli.main(argv) == 0
+    loaded = load_settings(path)
+    assert loaded.target == "monitor@testpi" and loaded.data_key == data_key
+    out = capsys.readouterr().out
+    assert "no key at" in out and "no data key at" in out
     assert cli.main(["setup", "--host=-oProxyCommand=x"]) == 2
 
 

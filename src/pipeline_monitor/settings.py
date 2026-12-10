@@ -16,6 +16,8 @@ CONFIG_DIR = Path.home() / ".config" / "pipeline-monitor"
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 CACHE_DIR = Path.home() / "Library" / "Application Support" / "pipeline-monitor"
 DEFAULT_KEY = Path.home() / ".ssh" / "pipeline_monitor_ed25519"
+DEFAULT_DATA_KEY = Path.home() / ".ssh" / "pipeline_monitor_data_ed25519"
+DATA_USER = "monitor-data"
 DEFAULT_REFRESH_MINUTES = 5
 
 # monitor@host: a plain user name and a plain host name, nothing ssh could read as an option.
@@ -31,6 +33,12 @@ class Settings:
     target: str  # monitor@<pi>.local
     key: Path
     refresh_minutes: int = DEFAULT_REFRESH_MINUTES
+    data_key: Path = DEFAULT_DATA_KEY  # for data summaries; locked to pipeline-summaries --json
+
+    @property
+    def data_target(self) -> str:
+        """monitor-data@<the same host>."""
+        return f"{DATA_USER}@{self.target.split('@', 1)[1]}"
 
 
 def validate_target(target: str) -> str:
@@ -48,29 +56,37 @@ def load_settings(path: Path = CONFIG_FILE) -> Settings:
         ) from None
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise SettingsError(f"can't read {path} ({type(exc).__name__})") from None
-    if unknown := set(raw) - {"target", "key", "refresh_minutes"}:
+    if unknown := set(raw) - {"target", "key", "refresh_minutes", "data_key"}:
         raise SettingsError(f"{path}: unknown keys {', '.join(sorted(unknown))}")
     if not isinstance(raw.get("target"), str):
         raise SettingsError(f"{path}: target is missing")
     key = raw.get("key", str(DEFAULT_KEY))
+    data_key = raw.get("data_key", str(DEFAULT_DATA_KEY))
     refresh = raw.get("refresh_minutes", DEFAULT_REFRESH_MINUTES)
-    if not isinstance(key, str):
-        raise SettingsError(f"{path}: key must be a path")
+    if not isinstance(key, str) or not isinstance(data_key, str):
+        raise SettingsError(f"{path}: key and data_key must be paths")
     if isinstance(refresh, bool) or not isinstance(refresh, int) or not 1 <= refresh <= 1440:
         raise SettingsError(f"{path}: refresh_minutes must be between 1 and 1440")
-    return Settings(validate_target(raw["target"]), Path(key).expanduser(), refresh)
+    return Settings(
+        validate_target(raw["target"]),
+        Path(key).expanduser(),
+        refresh,
+        Path(data_key).expanduser(),
+    )
 
 
 def save_settings(settings: Settings, path: Path = CONFIG_FILE) -> None:
     if not 1 <= settings.refresh_minutes <= 1440:
         raise SettingsError("refresh minutes must be between 1 and 1440")
-    if '"' in str(settings.key) or "\\" in str(settings.key):
-        raise SettingsError("key path can't contain quotes or backslashes")
+    for key in (settings.key, settings.data_key):
+        if '"' in str(key) or "\\" in str(key):
+            raise SettingsError("key paths can't contain quotes or backslashes")
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     text = (
         "# pipeline-monitor (Mac app). Holds the Pi's address: keep it out of git.\n"
         f'target = "{validate_target(settings.target)}"\n'
         f'key = "{settings.key}"\n'
+        f'data_key = "{settings.data_key}"\n'
         f"refresh_minutes = {settings.refresh_minutes}\n"
     )
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

@@ -236,6 +236,8 @@ def column_chart(
     legend: list[tuple[str, str]],
     note: str = "",
     counts: bool = False,
+    axis: tuple[str, str] = ("older", "newest"),
+    extra: str = "",
 ) -> str:
     """Columns from one baseline, oldest left, with a 0 / half / top axis and a tooltip
     per column (hover or keyboard focus). The run history table holds every value too."""
@@ -268,8 +270,8 @@ def column_chart(
         f'<span class="legend">{keys}</span></div>'
         f'<div class="plot"><div class="yaxis">{ticks}</div>'
         f'<div class="cols" role="group" aria-label="{esc(title)}">{"".join(slots)}</div></div>'
-        '<div class="chart-axis"><span>older</span><span>newest</span></div>'
-        f"{note_html}</section>"
+        f'<div class="chart-axis"><span>{esc(axis[0])}</span><span>{esc(axis[1])}</span></div>'
+        f"{note_html}{extra}</section>"
     )
 
 
@@ -394,7 +396,7 @@ def _history_table(p: PipelineReport, now: datetime) -> str:
     )
 
 
-def detail_view(p: PipelineReport, now: datetime) -> str:
+def detail_view(p: PipelineReport, now: datetime, data=None) -> str:
     result = _assess(p, now)
     parts = [
         f'<section class="view" id="view-p-{esc(p.name)}" hidden>',
@@ -430,7 +432,9 @@ def detail_view(p: PipelineReport, now: datetime) -> str:
             '<p class="muted small">The pipeline writes this after each run. '
             "See docs/status-contract.md.</p></section>"
         )
-        parts.append("</div></section>")
+        parts.append("</div>")
+        parts.append(_data(p.name, data, now))
+        parts.append("</section>")
         return "".join(parts)
 
     success = s.last_success
@@ -481,14 +485,24 @@ def detail_view(p: PipelineReport, now: datetime) -> str:
     parts.append(health_tiles(p))
     parts.append(health_charts(p, now))
     parts.append(_history_table(p, now) if s.runs else "")
+    parts.append(_data(p.name, data, now))
     parts.append("</section>")
     return "".join(parts)
+
+
+def _data(name: str, data, now: datetime) -> str:
+    if data is None:
+        return ""
+    from pipeline_monitor.data_view import data_section  # it imports this module
+
+    return data_section(name, data, now)
 
 
 # --- whole body ------------------------------------------------------------------------
 
 
-def render_body(snap: Snapshot, now: datetime | None = None) -> str:
+def render_body(snap: Snapshot, now: datetime | None = None, data=None) -> str:
+    """`data`: a data_view.DataSnapshot (summaries in memory), or None for no data section."""
     now = now or datetime.now(UTC)
     report = snap.report
 
@@ -525,7 +539,7 @@ def render_body(snap: Snapshot, now: datetime | None = None) -> str:
     return (
         "".join(top)
         + summary_view(report, now)
-        + "".join(detail_view(p, now) for p in report.pipelines)
+        + "".join(detail_view(p, now, data) for p in report.pipelines)
     )
 
 
@@ -539,6 +553,8 @@ CSS = """
   --good: #0ca30c; --good-text: #006300; --warning: #fab219; --warning-text: #8a5a00;
   --critical: #d03b3b; --critical-text: #b02a2a; --unknown: #8a8984; --run: #2a78d6;
   --hover: rgba(11,11,11,.04);
+  --seq: #2370cd;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -546,6 +562,8 @@ CSS = """
     --line: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,.10);
     --good-text: #0ca30c; --warning-text: #fab219; --critical-text: #ef6b6b; --run: #3987e5;
     --hover: rgba(255,255,255,.05);
+    --seq: #338ced;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
   }
 }
 * { box-sizing: border-box; }
@@ -644,6 +662,40 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
 #tip .tip-value { font-weight: 600; color: var(--text); }
 #tip .tip-sub { color: var(--text-2); }
 .rate { font-size: 12px; color: var(--text-2); margin-left: 8px; }
+.data { margin-top: 26px; }
+.data-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.data-head h2 { font-size: 17px; }
+.data-problem { background: var(--surface); border: 1px solid var(--warning);
+  border-left-width: 4px; border-radius: 6px; padding: 6px 10px; }
+.legend.wrap { flex-wrap: wrap; margin: -4px 0 8px; }
+.s1 { --c: var(--s1); } .s2 { --c: var(--s2); } .s3 { --c: var(--s3); }
+.s4 { --c: var(--s4); } .s5 { --c: var(--s5); } .other { --c: var(--unknown); }
+.slot.stack { flex-direction: column-reverse; justify-content: flex-start; align-items: center;
+  gap: 2px; }
+.seg { display: block; width: 100%; max-width: 24px; background: var(--c); flex: none; }
+.slot.stack .seg:last-child { border-radius: 4px 4px 0 0; }
+.slot.stack:hover .seg, .slot.stack:focus-visible .seg { filter: brightness(1.12); }
+.ranking { display: flex; flex-direction: column; gap: 4px; }
+.rank-row { display: grid; grid-template-columns: 150px 1fr 80px; gap: 10px; align-items: center;
+  padding: 2px 4px; border-radius: 4px; outline: none; }
+.rank-row:hover, .rank-row:focus-visible { background: var(--hover); }
+.rank-name { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-track { height: 12px; }
+.rank-bar { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--run);
+  min-width: 2px; }
+.rank-value { text-align: right; font-variant-numeric: tabular-nums; }
+.heatmap { display: grid; grid-template-columns: 86px repeat(24, 1fr); gap: 2px;
+  align-items: center; }
+.hm-day, .hm-hour { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.hm-cell { height: 16px; border-radius: 2px; outline: none; }
+.hm-cell.none { box-shadow: inset 0 0 0 1px var(--line); }
+.hm-cell:hover, .hm-cell:focus-visible { box-shadow: inset 0 0 0 2px var(--text); }
+.hm-legend { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.hm-ramp { width: 90px; height: 8px; border-radius: 2px;
+  background: linear-gradient(to right, var(--line), var(--seq)); }
+.data-table { margin-top: 8px; font-size: 12px; }
+.data-table summary { cursor: pointer; color: var(--text-2); }
+.data-table table { margin-top: 6px; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px;
