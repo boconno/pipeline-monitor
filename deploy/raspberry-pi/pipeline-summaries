@@ -1,0 +1,10 @@
+#!/bin/sh
+# Installed to /usr/local/bin/pipeline-summaries by setup.sh.
+# -I: isolated mode. No PYTHON* variables, no user site-packages, and neither the current
+# folder nor this script's folder on sys.path; only the root-owned code below is loaded.
+exec /usr/bin/python3 -I -c '
+import sys
+sys.path.insert(0, "/opt/pipeline-monitor/lib")
+from pipeline_monitor.summary import main
+sys.exit(main())
+' "$@"

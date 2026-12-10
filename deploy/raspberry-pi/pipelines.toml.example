@@ -6,6 +6,7 @@
 # added from the whoop-pipeline project, not here.
 
 status_root = "/var/lib/pipeline-status"
+summary_root = "/var/lib/pipeline-summary"   # data totals for charts (docs/summary-contract.md)
 
 [[pipeline]]
 name = "amex"                         # folder name: /var/lib/pipeline-status/amex/

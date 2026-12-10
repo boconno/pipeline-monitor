@@ -59,8 +59,8 @@ for now (the user's choice).
 | # | Step | Repo | State |
 |---|---|---|---|
 | 7 | Health charts from the status files: success rate, run time, records per run, dbt problems | pipeline-monitor | done |
-| 8 | Summary file contract, `summaries --json` on the Pi, a second locked key | pipeline-monitor | next |
-| 9 | Summary writer: daily spend by category | amex-pipeline | |
+| 8 | Summary file contract, `pipeline-summaries --json` on the Pi, a second locked key (`monitor-data`) | pipeline-monitor | done (not deployed) |
+| 9 | Summary writer: daily spend by category | amex-pipeline | next |
 | 10 | Summary writer: activity per hour | radar-activity | |
 | 11 | Data charts in the app (in memory only) | pipeline-monitor | |
 

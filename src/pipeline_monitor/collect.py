@@ -40,6 +40,7 @@ from pipeline_monitor.report import PipelineReport, Report, report_to_dict
 
 DEFAULT_CONFIG = Path("/etc/pipeline-monitor/pipelines.toml")
 DEFAULT_STATUS_ROOT = Path("/var/lib/pipeline-status")
+DEFAULT_SUMMARY_ROOT = Path("/var/lib/pipeline-summary")
 MAX_STATUS_BYTES = 256 * 1024
 MAX_PIPELINES = 20
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
@@ -68,6 +69,7 @@ class PipelineConfig:
 class Config:
     status_root: Path
     pipelines: tuple[PipelineConfig, ...]
+    summary_root: Path = DEFAULT_SUMMARY_ROOT  # data summaries: see docs/summary-contract.md
 
 
 def load_config(path: Path) -> Config:
@@ -78,12 +80,20 @@ def load_config(path: Path) -> Config:
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f"config unreadable: {path} ({type(exc).__name__})") from None
 
-    unknown = set(raw) - {"status_root", "pipeline"}
+    unknown = set(raw) - {"status_root", "summary_root", "pipeline"}
     if unknown:
         raise ConfigError(f"config: unknown keys {', '.join(sorted(unknown))}")
-    root = Path(raw.get("status_root", str(DEFAULT_STATUS_ROOT)))
-    if not root.is_absolute():
-        raise ConfigError("config: status_root must be an absolute path")
+    roots = {}
+    for key, default in (
+        ("status_root", DEFAULT_STATUS_ROOT),
+        ("summary_root", DEFAULT_SUMMARY_ROOT),
+    ):
+        value = raw.get(key, str(default))
+        if not isinstance(value, str) or not Path(value).is_absolute():
+            raise ConfigError(f"config: {key} must be an absolute path")
+        roots[key] = Path(value)
+    if roots["status_root"] == roots["summary_root"]:
+        raise ConfigError("config: status_root and summary_root must differ")
 
     entries = raw.get("pipeline", [])
     if not isinstance(entries, list) or len(entries) > MAX_PIPELINES:
@@ -103,15 +113,16 @@ def load_config(path: Path) -> Config:
         pipelines.append(PipelineConfig(name, unit, user))
     if len({p.name for p in pipelines}) != len(pipelines):
         raise ConfigError("config: pipeline names must be unique")
-    return Config(root, tuple(pipelines))
+    return Config(roots["status_root"], tuple(pipelines), roots["summary_root"])
 
 
 # --- status files ----------------------------------------------------------------------
 
 
-def read_status(status_root: Path, name: str) -> tuple:
-    """Returns (status, error, detail). Never raises for a bad or missing file."""
-    path = status_root / name / "status.json"
+def read_json_file(path: Path, max_bytes: int) -> tuple:
+    """Returns (document, error, detail). Never raises for a bad or missing file, and never
+    follows a symlink. `error` is one of report.STATUS_ERRORS; `detail` never holds a value
+    from the file."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
@@ -125,20 +136,27 @@ def read_status(status_root: Path, name: str) -> tuple:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             return None, "invalid", "not a regular file"
-        if info.st_size > MAX_STATUS_BYTES:
-            return None, "too_large", f"over {MAX_STATUS_BYTES // 1024} KiB"
+        if info.st_size > max_bytes:
+            return None, "too_large", f"over {max_bytes // 1024} KiB"
         with os.fdopen(fd, "rb", closefd=False) as handle:
-            data = handle.read(MAX_STATUS_BYTES + 1)
+            data = handle.read(max_bytes + 1)
     except OSError:
         return None, "unreadable", "read failed"
     finally:
         os.close(fd)
-    if len(data) > MAX_STATUS_BYTES:
-        return None, "too_large", f"over {MAX_STATUS_BYTES // 1024} KiB"
+    if len(data) > max_bytes:
+        return None, "too_large", f"over {max_bytes // 1024} KiB"
     try:
-        doc = json.loads(data)
+        return json.loads(data), None, None
     except (ValueError, RecursionError):
         return None, "invalid", "not valid JSON"
+
+
+def read_status(status_root: Path, name: str) -> tuple:
+    """Returns (status, error, detail). Never raises for a bad or missing file."""
+    doc, error, detail = read_json_file(status_root / name / "status.json", MAX_STATUS_BYTES)
+    if error:
+        return None, error, detail
     try:
         return parse_status(doc, expected_name=name), None, None
     except ContractError as exc:
