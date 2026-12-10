@@ -61,7 +61,7 @@ for now (the user's choice).
 | 7 | Health charts from the status files: success rate, run time, records per run, dbt problems | pipeline-monitor | done |
 | 8 | Summary file contract, `pipeline-summaries --json` on the Pi, a second locked key (`monitor-data`) | pipeline-monitor | done (not deployed) |
 | 9 | Summary writer: spend per day/week and category, per month | amex-pipeline | done (not deployed) |
-| 10 | Summary writer: activity per hour | radar-activity | next |
-| 11 | Data charts in the app (in memory only) | pipeline-monitor | |
+| 10 | Summary writer: presence share and people tracked per hour | radar-activity | done (not deployed) |
+| 11 | Data charts in the app (in memory only) | pipeline-monitor | next |
 
 Later, optional: alerts (email or push) for failures and staleness.
