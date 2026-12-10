@@ -45,4 +45,23 @@ systemd ───┤                                    │  restricted SSH key:
 Deployed 2026-12-04: Pi side (`ee5ca82`), amex status writer (amex `696695f`), Mac app
 installed in ~/Applications. Locked key verified: shell, commands and a TTY are refused.
 
+## Charts (started 2026-12-09)
+
+Goal: charts of each pipeline's health and of its data, in the same app. WHOOP is left out
+for now (the user's choice).
+
+- **Data stays on the Pi.** Pipelines write small summary files of totals there (never
+  individual records). The Mac app fetches them with a second key, locked to one
+  read-only command like the first, and draws them in memory only: no cache, no files,
+  no logs on the Mac.
+- The status contract and the `monitor` key don't change.
+
+| # | Step | Repo | State |
+|---|---|---|---|
+| 7 | Health charts from the status files: success rate, run time, records per run, dbt problems | pipeline-monitor | done |
+| 8 | Summary file contract, `summaries --json` on the Pi, a second locked key | pipeline-monitor | next |
+| 9 | Summary writer: daily spend by category | amex-pipeline | |
+| 10 | Summary writer: activity per hour | radar-activity | |
+| 11 | Data charts in the app (in memory only) | pipeline-monitor | |
+
 Later, optional: alerts (email or push) for failures and staleness.

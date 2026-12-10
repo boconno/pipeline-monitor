@@ -99,3 +99,52 @@ def test_format_helpers():
     assert fmt_span(600) == "10 min"
     assert fmt_span(26 * 3600) == "26 h"
     assert fmt_span(5 * 86400) == "5 days"
+
+
+def test_nice_ceiling():
+    from pipeline_monitor.view import nice_ceiling
+
+    assert [nice_ceiling(v) for v in (0, 1, 3, 7, 12, 180, 201)] == [1, 1, 5, 10, 20, 200, 250]
+
+
+def _section(html, name, nxt):
+    return html[html.index(f'id="view-p-{name}"') : html.index(f'id="view-p-{nxt}"')]
+
+
+def test_health_tiles_and_charts():
+    cards = _section(body(), "cards", "sleep")
+    for text in ("Success rate", "28 of 30 runs", "Typical run time", "Records per run"):
+        assert text in cards
+    for title in ("Run time", "Records per run", "dbt tests not passing"):
+        assert f"<h3>{title}</h3>" in cards
+    # One focusable column per finished run in each of the three charts.
+    assert cards.count('class="slot" tabindex="0"') == 3 * 30
+    # Failed runs report no count or dbt results: a marker, not a zero-height bar.
+    assert cards.count('class="nil"') == 2 * 2
+    # Counts get whole-number ticks only.
+    dbt = cards[cards.index("dbt tests not passing") :]
+    assert ">0.5<" not in dbt and ">2<" in dbt
+
+
+def test_every_column_has_its_value_without_hover():
+    cards = _section(body(), "cards", "sleep")
+    tips = re.findall(r'data-tip="([^"]*)" aria-label="([^"]*)"', cards)
+    assert tips and all(label == tip.replace("\n", " · ") for tip, label in tips)
+
+
+def test_summary_shows_success_rate():
+    html = body()
+    summary = html[: html.index('id="view-p-cards"')]
+    assert "93%" in summary and "28 of 30 recent runs succeeded" in summary
+
+
+def test_no_charts_without_runs():
+    weather = body()[body().index('id="view-p-weather"') :]
+    assert 'class="slot"' not in weather and "Success rate" not in weather
+
+
+def test_tooltip_uses_text_not_markup():
+    from pipeline_monitor.view import JS
+
+    tip_code = JS[JS.index("function showTip") : JS.index("function hideTip")]
+    assert "textContent" in tip_code and "innerHTML" not in tip_code

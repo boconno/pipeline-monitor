@@ -8,6 +8,9 @@ Policy forbids loading anything from anywhere.
 from __future__ import annotations
 
 import html
+import math
+import statistics
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -103,7 +106,16 @@ def run_strip(p: PipelineReport, now: datetime) -> str:
             f"{fmt_when(run.started_at, now)} · {run.status} · {fmt_duration(run.duration_seconds)}"
         )
         cells.append(f'<span class="cell {_RUN_CLASS[run.status]}" title="{esc(tip)}"></span>')
-    return f'<span class="strip" role="img" aria-label="recent runs">{"".join(cells)}</span>'
+    finished = [r for r in p.status.runs if r.status != "running"]
+    ok = sum(r.status == "success" for r in finished)
+    rate = (
+        f'<span class="rate" title="{ok} of {len(finished)} recent runs succeeded">'
+        f"{ok / len(finished):.0%}</span>"
+        if finished
+        else ""
+    )
+    label = f"recent runs: {ok} of {len(finished)} succeeded"
+    return f'<span class="strip" role="img" aria-label="{esc(label)}">{"".join(cells)}</span>{rate}'
 
 
 def _assess(p: PipelineReport, now: datetime):
@@ -194,27 +206,168 @@ def _facts(pairs: list[tuple[str, str]]) -> str:
     )
 
 
-def _duration_chart(p: PipelineReport, now: datetime) -> str:
-    runs = [r for r in reversed(p.status.runs) if r.duration_seconds is not None]
+def nice_ceiling(value: float) -> float:
+    """The smallest 1, 2, 2.5 or 5 x 10^k at or above `value`, for a clean axis top."""
+    if value <= 0:
+        return 1.0
+    magnitude = 10 ** math.floor(math.log10(value))
+    for step in (1, 2, 2.5, 5, 10):
+        if step * magnitude >= value:
+            return step * magnitude
+    return 10 * magnitude
+
+
+def _median(values: list[float]) -> float | None:
+    return statistics.median(values) if values else None
+
+
+@dataclass(frozen=True)
+class Column:
+    value: float | None  # None draws a "no value" marker at the baseline
+    css: str  # ok, fail, warn, run or none
+    tip: str  # lines separated by \n; the first is the value
+
+
+def column_chart(
+    title: str,
+    columns: list[Column],
+    *,
+    tick: Callable[[float], str],
+    legend: list[tuple[str, str]],
+    note: str = "",
+    counts: bool = False,
+) -> str:
+    """Columns from one baseline, oldest left, with a 0 / half / top axis and a tooltip
+    per column (hover or keyboard focus). The run history table holds every value too."""
+    top = nice_ceiling(max((c.value or 0 for c in columns), default=0))
+    if counts:
+        top = max(top, 2.0)  # whole numbers only: never a 0.5 tick for a count
+    slots = []
+    for c in columns:
+        label = esc(c.tip.replace("\n", " · "))
+        if c.value is None:
+            mark = '<span class="nil" aria-hidden="true"></span>'
+        else:
+            height = 100 * c.value / top
+            mark = f'<span class="bar {c.css}" style="height:{height:.1f}%"></span>'
+            if c.value > 0 and height < 2:
+                mark = f'<span class="bar {c.css}" style="height:2px"></span>'
+        slots.append(
+            f'<span class="slot" tabindex="0" data-tip="{esc(c.tip)}" aria-label="{label}">'
+            f"{mark}</span>"
+        )
+    keys = "".join(f'<span class="key {css}"></span>{esc(name)}' for css, name in legend)
+    ticks = "".join(
+        f'<span class="tick" style="bottom:{pct}%">{esc(tick(top * pct / 100))}</span>'
+        for pct in (0, 50, 100)
+        if not (counts and pct == 50 and (top / 2) % 1)
+    )
+    note_html = f'<p class="small muted chart-note">{esc(note)}</p>' if note else ""
+    return (
+        f'<section class="card chart-card"><div class="card-head"><h3>{esc(title)}</h3>'
+        f'<span class="legend">{keys}</span></div>'
+        f'<div class="plot"><div class="yaxis">{ticks}</div>'
+        f'<div class="cols" role="group" aria-label="{esc(title)}">{"".join(slots)}</div></div>'
+        '<div class="chart-axis"><span>older</span><span>newest</span></div>'
+        f"{note_html}</section>"
+    )
+
+
+def _when_line(r, now: datetime) -> str:
+    return f"{fmt_when(r.started_at, now)} · {r.status}"
+
+
+def health_tiles(p: PipelineReport) -> str:
+    runs = [r for r in p.status.runs if r.status != "running"]
     if not runs:
         return ""
-    longest = max(r.duration_seconds for r in runs) or 1
-    bars = []
-    for r in runs:
-        height = max(3.0, 100 * r.duration_seconds / longest)
-        tip = f"{fmt_when(r.started_at, now)} · {r.status} · {fmt_duration(r.duration_seconds)}"
-        bars.append(
-            f'<span class="bar-slot" title="{esc(tip)}">'
-            f'<span class="bar {_RUN_CLASS[r.status]}" style="height:{height:.1f}%"></span></span>'
+    ok = [r for r in runs if r.status == "success"]
+    tiles = [
+        _tile("Success rate", f"{len(ok) / len(runs):.0%}", f"{len(ok)} of {len(runs)} runs"),
+        _tile(
+            "Typical run time",
+            fmt_duration(_median([r.duration_seconds for r in ok if r.duration_seconds])),
+            "median of successful runs",
+        ),
+    ]
+    counts = [r.rows_synced for r in ok if r.rows_synced is not None]
+    if counts:
+        tiles.append(
+            _tile("Records per run", f"{_median(counts):,.0f}", f"median · {sum(counts):,} in all")
         )
-    return (
-        '<section class="card"><div class="card-head"><h3>Run time</h3>'
-        '<span class="legend"><span class="key ok-bar"></span>success '
-        '<span class="key fail"></span>failed</span></div>'
-        f'<div class="chart"><div class="chart-max">{esc(fmt_duration(longest))}</div>'
-        f'<div class="bars">{"".join(bars)}</div></div>'
-        '<div class="chart-axis"><span>older</span><span>newest</span></div></section>'
+    return f'<div class="tiles health">{"".join(tiles)}</div>'
+
+
+def health_charts(p: PipelineReport, now: datetime) -> str:
+    runs = [r for r in reversed(p.status.runs) if r.status != "running"]
+    if not runs:
+        return ""
+    charts = []
+
+    charts.append(
+        column_chart(
+            "Run time",
+            [
+                Column(
+                    r.duration_seconds,
+                    "run" if r.status == "success" else _RUN_CLASS[r.status],
+                    f"{fmt_duration(r.duration_seconds)}\n{_when_line(r, now)}",
+                )
+                for r in runs
+            ],
+            tick=lambda v: fmt_duration(v) if v else "0",
+            legend=[("run", "success"), ("fail", "failed"), ("warn", "canceled")],
+        )
     )
+
+    if any(r.rows_synced is not None for r in runs):
+        charts.append(
+            column_chart(
+                "Records per run",
+                [
+                    Column(
+                        r.rows_synced,
+                        "run",
+                        (f"{r.rows_synced:,} records" if r.rows_synced is not None else "no count")
+                        + f"\n{_when_line(r, now)}",
+                    )
+                    for r in runs
+                ],
+                tick=lambda v: f"{v:,.0f}",
+                legend=[],
+                counts=True,
+                note="A dot on the baseline: the run reported no count (usually a failed run).",
+            )
+        )
+
+    if any(r.dbt is not None for r in runs):
+        cols = []
+        for r in runs:
+            if r.dbt is None:
+                cols.append(Column(None, "none", f"no dbt results\n{_when_line(r, now)}"))
+                continue
+            d = r.dbt
+            bad = d.warned + d.errored
+            css = "fail" if d.errored else ("warn" if d.warned else "run")
+            cols.append(
+                Column(
+                    bad,
+                    css,
+                    f"{d.errored} errors, {d.warned} warnings\n{d.passed} passing\n"
+                    f"{_when_line(r, now)}",
+                )
+            )
+        charts.append(
+            column_chart(
+                "dbt tests not passing",
+                cols,
+                tick=lambda v: f"{v:,.0f}",
+                legend=[("warn", "warnings only"), ("fail", "with errors")],
+                counts=True,
+                note="Empty means every test passed.",
+            )
+        )
+    return "".join(charts)
 
 
 def _history_table(p: PipelineReport, now: datetime) -> str:
@@ -325,7 +478,8 @@ def detail_view(p: PipelineReport, now: datetime) -> str:
         parts.append(f'<section class="card"><h3>Auth</h3>{_facts(auth)}</section>')
 
     parts.append("</div>")
-    parts.append(_duration_chart(p, now))
+    parts.append(health_tiles(p))
+    parts.append(health_charts(p, now))
     parts.append(_history_table(p, now) if s.runs else "")
     parts.append("</section>")
     return "".join(parts)
@@ -461,17 +615,35 @@ button { font: inherit; color: inherit; cursor: pointer; }
 code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .legend { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text-2); }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-left: 8px; }
-.key.ok-bar { background: var(--run); }
-.chart { position: relative; border-bottom: 1px solid var(--axis); padding-top: 16px; }
-.chart-max { position: absolute; top: 0; left: 0; font-size: 11px; color: var(--muted); }
-.bars { display: flex; align-items: flex-end; gap: 2px; height: 110px;
-  border-top: 1px dashed var(--line); }
-.bar-slot { flex: 1; height: 100%; display: flex; align-items: flex-end; }
-.bar-slot:hover { background: var(--hover); }
-.bar { width: 100%; border-radius: 4px 4px 0 0; background: var(--run); }
-.bar.fail { background: var(--critical); } .bar.warn { background: var(--warning); }
+.tiles.health { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: 14px; }
+.tiles.health .tile { background: var(--surface); border-color: var(--ring); }
+.tiles.health .tile-value { font-variant-numeric: normal; }
+.plot { display: grid; grid-template-columns: 44px 1fr; height: 120px; }
+.yaxis { position: relative; border-right: 1px solid var(--line); margin-right: 6px; }
+.tick { position: absolute; right: 6px; transform: translateY(50%); font-size: 11px;
+  color: var(--muted); white-space: nowrap; }
+.cols { display: flex; align-items: flex-end; height: 100%; position: relative;
+  border-bottom: 1px solid var(--axis);
+  background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat; }
+.slot { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center;
+  padding: 0 1px; outline: none; border-radius: 3px; }
+.slot:hover, .slot:focus-visible { background: var(--hover); }
+.slot:focus-visible { box-shadow: inset 0 0 0 2px var(--run); }
+.bar { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--c); }
+.slot:hover .bar, .slot:focus-visible .bar { filter: brightness(1.12); }
+.bar.run, .key.run { --c: var(--run); }
+.nil { width: 6px; height: 6px; border-radius: 50%; margin-bottom: -3px;
+  background: var(--surface); box-shadow: 0 0 0 1.5px var(--unknown); }
 .chart-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);
-  margin-top: 4px; }
+  margin: 4px 0 0 44px; }
+.chart-note { margin: 6px 0 0; }
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--surface);
+  border: 1px solid var(--ring); border-radius: 6px; padding: 6px 9px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.12); max-width: 260px; }
+#tip .tip-value { font-weight: 600; color: var(--text); }
+#tip .tip-sub { color: var(--text-2); }
+.rate { font-size: 12px; color: var(--text-2); margin-left: 8px; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px;
@@ -498,6 +670,7 @@ function show(view) {
 }
 function paint(body) {
   const keep = current;
+  hideTip();
   document.getElementById("app").innerHTML = body;
   current = keep;
   for (const el of document.querySelectorAll(".view")) {
@@ -530,6 +703,36 @@ document.addEventListener("click", (event) => {
   if (viewEl) { show(viewEl.dataset.view); return; }
   if (event.target.closest("[data-action=refresh]")) refresh();
 });
+// One tooltip for every chart column: the value first, then when and how the run went.
+// Text goes in with textContent only.
+function showTip(el, x, y) {
+  const tip = document.getElementById("tip");
+  tip.replaceChildren();
+  el.dataset.tip.split("\\n").forEach((line, i) => {
+    const row = document.createElement("div");
+    row.className = i === 0 ? "tip-value" : "tip-sub";
+    row.textContent = line;
+    tip.appendChild(row);
+  });
+  tip.hidden = false;
+  const box = tip.getBoundingClientRect();
+  const left = Math.min(x + 12, window.innerWidth - box.width - 8);
+  const top = y - box.height - 12 < 8 ? y + 16 : y - box.height - 12;
+  tip.style.left = Math.max(8, left) + "px";
+  tip.style.top = top + "px";
+}
+function hideTip() { document.getElementById("tip").hidden = true; }
+document.addEventListener("pointermove", (event) => {
+  const el = event.target.closest && event.target.closest("[data-tip]");
+  if (el) showTip(el, event.clientX, event.clientY); else hideTip();
+});
+document.addEventListener("focusin", (event) => {
+  const el = event.target.closest && event.target.closest("[data-tip]");
+  if (!el) { hideTip(); return; }
+  const r = el.getBoundingClientRect();
+  showTip(el, r.left + r.width / 2, r.top);
+});
+document.addEventListener("focusout", hideTip);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") show("summary");
   if ((event.metaKey || event.ctrlKey) && event.key === "r") { event.preventDefault(); refresh(); }
@@ -580,6 +783,7 @@ def page(body: str) -> str:
         "<title>Pipeline Monitor</title>"
         f"<style>{CSS}</style></head><body>"
         '<div id="client-problem" class="banner" role="alert" hidden></div>'
+        '<div id="tip" role="tooltip" hidden></div>'
         f'<main id="app">{body}</main>'
         f"<script>{JS}</script></body></html>"
     )
