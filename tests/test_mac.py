@@ -115,6 +115,8 @@ def test_fetch_missing_key(tmp_path):
     [
         (b"ssh: Could not resolve hostname x: nodename nor servname", "home network"),
         (b"ssh: connect to host x port 22: Operation timed out", "isn't answering"),
+        (b"ssh: connect to host x port 22: No route to host", "Local Network"),
+        (b"ssh: connect to host x port 22: Host is down", "Local Network"),
         (b"monitor@x: Permission denied (publickey).", "rejected the monitor key"),
         (b"Host key verification failed.", "host key"),
         (b"something else entirely", "ssh failed"),
@@ -241,6 +243,7 @@ def test_app_bundle(tmp_path):
     cli.build_app_bundle(app, exe)
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     assert info["CFBundleExecutable"] == "launcher"
+    assert "Raspberry Pi" in info["NSLocalNetworkUsageDescription"]  # or macOS blocks the LAN
     launcher = app / "Contents/MacOS/launcher"
     assert launcher.stat().st_mode & 0o111
     assert f"exec '{exe}' app" in launcher.read_text()  # quoted: the path has a space

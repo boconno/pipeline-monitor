@@ -90,7 +90,14 @@ def _explain_ssh_failure(stderr: bytes, key_name: str = "monitor key") -> str:
     text = stderr.decode("utf-8", "replace").lower()
     if "could not resolve" in text:
         return "can't find the Pi on the network (are you on the home network?)"
-    if "timed out" in text or "no route" in text or "unreachable" in text:
+    if "no route" in text or "host is down" in text:
+        # On macOS this is usually the Local Network permission, not the Pi: the
+        # connection fails at once, while ssh from Terminal (its own permission) works.
+        return (
+            "this Mac can't reach the Pi: if ssh works from Terminal, turn on Local Network "
+            "for python3.13 in System Settings > Privacy & Security; otherwise, is the Pi on?"
+        )
+    if "timed out" in text or "unreachable" in text:
         return "the Pi isn't answering (is it on?)"
     if "connection refused" in text:
         return "the Pi refused the connection (is SSH running?)"

@@ -33,6 +33,12 @@ says why and keeps showing the last report with its age. Settings live in
 `~/.config/pipeline-monitor/config.toml`; the last report is cached (0600) in
 `~/Library/Application Support/pipeline-monitor/`.
 
+**Local Network permission.** macOS blocks apps from the home network until you allow
+it. The app runs uv's Python, so the setting is listed as **python3.13** in System
+Settings > Privacy & Security > Local Network. Turn it on, then quit and reopen the app.
+Until then the app says it can't reach the Pi, while `pipeline-monitor status` in
+Terminal (which has its own permission) works. A new Python from uv may need it again.
+
 ## On the Pi
 
 `sudo -u monitor pipelines` prints a table (status files are readable by the monitor's

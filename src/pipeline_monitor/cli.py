@@ -103,6 +103,11 @@ def build_app_bundle(app_dir: Path, executable: Path) -> None:
         "CFBundleShortVersionString": "0.1.0",
         "LSMinimumSystemVersion": "13.0",
         "NSHighResolutionCapable": True,
+        # Without this, macOS silently blocks the app (and the ssh it starts) from the
+        # home network: ssh gets "No route to host" while Terminal works fine.
+        "NSLocalNetworkUsageDescription": (
+            "Pipeline Monitor connects to your Raspberry Pi over SSH to read pipeline statuses."
+        ),
     }
     with (app_dir / "Contents" / "Info.plist").open("wb") as handle:
         plistlib.dump(info, handle)
