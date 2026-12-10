@@ -11,6 +11,8 @@ from pipeline_monitor.collect import ConfigError, load_config
 from pipeline_monitor.contract import ContractError
 from pipeline_monitor.summary import (
     MAX_POINTS,
+    SummaryEntry,
+    SummaryReport,
     format_table,
     main,
     parse_summary,
@@ -254,3 +256,39 @@ def test_config_rejects_bad_summary_root(tmp_path, text):
     path.write_text(text)
     with pytest.raises(ConfigError):
         load_config(path)
+
+
+def test_table_shows_hourly_ranges_in_local_time(monkeypatch):
+    # The case seen on the Pi: 20:00 EST is already the next day in UTC.
+    import time
+
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        doc = {
+            "schema_version": 1,
+            "pipeline": "radar",
+            "updated_at": "2026-12-10T02:00:00Z",
+            "series": [
+                {
+                    "name": "presence_share",
+                    "grain": "hour",
+                    "unit": "percent",
+                    "points": [["2026-12-10T01:00:00Z", None, 40]],
+                },
+                {
+                    "name": "monthly_spend",
+                    "grain": "month",
+                    "unit": "usd",
+                    "points": [["2026-11-01", None, 1], ["2026-12-01", None, 2]],
+                },
+            ],
+        }
+        report = SummaryReport(NOW, (SummaryEntry("radar", parse_summary(doc), None, None),))
+        table = format_table(report)
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()
+    assert "updated 2026-12-09 21:00" in table
+    assert "2026-12-09 20:00 to 2026-12-09 20:00" in table
+    assert "2026-11-01 to 2026-12-01" in table

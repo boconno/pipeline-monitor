@@ -256,6 +256,13 @@ def collect_summaries(config, *, now: datetime) -> SummaryReport:
     )
 
 
+def _table_time(t: date | datetime) -> str:
+    """Hourly points in local time, like `updated`; dates (day, week, month) as they are."""
+    if isinstance(t, datetime):
+        return f"{t.astimezone():%Y-%m-%d %H:%M}"
+    return t.isoformat()
+
+
 def format_table(report: SummaryReport) -> str:
     """Names, counts and date ranges only: safe to paste."""
     lines = []
@@ -270,7 +277,7 @@ def format_table(report: SummaryReport) -> str:
             span = ""
             if x.points:
                 times = sorted(p.t for p in x.points)
-                span = f", {times[0].isoformat()[:10]} to {times[-1].isoformat()[:10]}"
+                span = f", {_table_time(times[0])} to {_table_time(times[-1])}"
             lines.append(
                 f"  {x.name} ({x.grain}, {x.unit}): {len(x.points)} points, "
                 f"{len(x.keys)} keys{span}"
