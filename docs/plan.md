@@ -59,10 +59,10 @@ for now (the user's choice).
 | # | Step | Repo | State |
 |---|---|---|---|
 | 7 | Health charts from the status files: success rate, run time, records per run, dbt problems | pipeline-monitor | done |
-| 8 | Summary file contract, `pipeline-summaries --json` on the Pi, a second locked key (`monitor-data`) | pipeline-monitor | done (not deployed) |
-| 9 | Summary writer: spend per day/week and category, per month | amex-pipeline | done (not deployed) |
-| 10 | Summary writer: presence share and people tracked per hour | radar-activity | done (not deployed) |
-| 11 | Data charts in the app (in memory only): stacked category columns, a category ranking, hourly heatmaps, columns | pipeline-monitor | done (not deployed) |
-| 12 | Deploy steps 8-11 in one Pi session: pipeline-monitor `setup.sh --data-key`, then amex (fetch + `reset --hard` once) and radar updates | — | next |
+| 8 | Summary file contract, `pipeline-summaries --json` on the Pi, a second locked key (`monitor-data`) | pipeline-monitor | done (deployed 2026-12-09) |
+| 9 | Summary writer: spend per day/week and category, per month | amex-pipeline | done (deployed 2026-12-09) |
+| 10 | Summary writer: presence share and people tracked per hour | radar-activity | done (deployed 2026-12-09) |
+| 11 | Data charts in the app (in memory only): stacked category columns, a category ranking, hourly heatmaps, columns | pipeline-monitor | done (deployed 2026-12-09) |
+| 12 | Deploy steps 8-11 in one Pi session: pipeline-monitor `setup.sh --data-key`, then amex (fetch + `reset --hard` once) and radar updates | — | done (2026-12-09; amex summary confirmed after the 2026-12-10 13:00 run) |
 
 Later, optional: alerts (email or push) for failures and staleness.
