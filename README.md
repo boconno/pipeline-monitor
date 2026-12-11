@@ -1,8 +1,20 @@
 # pipeline-monitor
 
-One place to check on every data pipeline running on the Raspberry Pi: a summary of all
-of them, and details for each (run history, failed steps, dbt tests, freshness, auth,
-memory and CPU), without SSHing in and without opening any ports.
+A small Mac app that shows the health of every data pipeline running on my home
+Raspberry Pi, such as [whoop-pipeline](https://github.com/boconno/whoop-pipeline),
+[amex-pipeline](https://github.com/boconno/amex-pipeline) and
+[radar-activity](https://github.com/boconno/radar-activity). It gives a summary of all of
+them, plus details for each: run history, failed steps, dbt test results, how fresh the
+data is, whether logins are still valid, and memory and CPU use.
+
+**How it works:** each pipeline writes a small status file in a fixed format (names,
+counts and times, never its data), and optionally a file of chart totals. On the Pi, a
+`pipelines` command collects those files and adds systemd and resource info. The Mac app
+fetches that report over SSH, using dedicated keys that can each run only one command. So
+there's no web server, no open port, and the monitor never sees a pipeline's raw data or
+secrets.
+
+**Built with:** Python, uv, pywebview, SSH, systemd.
 
 How it fits together, and what's done: [`docs/plan.md`](docs/plan.md).
 What a pipeline must write: [`docs/status-contract.md`](docs/status-contract.md).
