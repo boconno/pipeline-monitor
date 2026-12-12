@@ -65,7 +65,8 @@ Rules:
   categories), use mean_per_<grain>_by_<dimension>: it allows for groups having
   different numbers of days or weeks. Say which you compared.
 - Use the coarsest grain that answers the question. For a total over a period, read
-  sum_of_points (it's correct for amounts and counts, not for averages).
+  sum_of_points. Ratios (marked "ratio" below: shares and averages) have no sums: ask
+  at the grain of the period you need.
 - If no metric covers the question, say "That isn't covered yet" and say which metric
   would answer it.
 - Answer in one to three short sentences, with the key numbers. Amounts are US dollars.
@@ -252,7 +253,8 @@ class Tools:
             raise ToolError("the metrics API connection dropped; try again") from None
         self.lookups.append(Lookup(tuple(names), grain, start, end, group_by))
         many = sum(len(s.points) for s in series) > MAX_MODEL_POINTS
-        if many and not group_by:
+        ratios = any(not self._metrics[n].additive for n in names)
+        if many and (not group_by or ratios):  # without sums, the points are all there is
             raise ToolError("too many points: use a coarser grain or a shorter range")
         if args.get("chart") is True:
             self.charts.extend(series)
@@ -267,8 +269,16 @@ class Tools:
                     [p.t.isoformat(), p.k, p.v] if group_by else [p.t.isoformat(), p.v]
                     for p in s.points
                 ]
-            item["sum_of_points"] = _sum(s)
-            if group_by:
+            additive = self._metrics[s.name].additive
+            if not additive:
+                # A share or average: adding its points is meaningless.
+                item["note"] = (
+                    "a ratio: don't add or average these points; for one value over a "
+                    "whole period, query again with a grain that covers it"
+                )
+            else:
+                item["sum_of_points"] = _sum(s)
+            if group_by and additive:
                 totals: dict[str, float] = {}
                 counts: dict[str, int] = {}
                 for p in s.points:
@@ -379,7 +389,8 @@ def date_hints(today: date) -> str:
 
 def describe_catalogue(catalogue: Catalogue) -> str:
     return "\n".join(
-        f"- {m.name}: {m.unit}, by {', '.join(m.dimensions) or 'nothing'}"
+        f"- {m.name}: {m.unit}{'' if m.additive else ' (ratio)'}, "
+        f"by {', '.join(m.dimensions) or 'nothing'}"
         + (f" ({m.description})" if m.description else "")
         for m in catalogue.metrics
     )

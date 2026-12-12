@@ -218,7 +218,7 @@ def _stacked(series: Series, title: str | None = None) -> str:
     )
 
 
-def _ranking(series: Series, title: str | None = None) -> str:
+def _ranking(series: Series, title: str | None = None, *, as_totals: bool = True) -> str:
     """Each category's total over the whole period, largest first: one hue, labeled ends."""
     totals: dict[str, float] = defaultdict(float)
     for p in series.points:
@@ -242,7 +242,7 @@ def _ranking(series: Series, title: str | None = None) -> str:
         f'<span class="rank-value">{esc(fmt_value(v, unit))}</span></div>'
         for k, v in rows
     )
-    title = f"{title or humanize(series.name)}: totals"
+    title = f"{title or humanize(series.name)}" + (": totals" if as_totals else "")
     return (
         f'<section class="card chart-card"><div class="card-head"><h3>{esc(title)}</h3>'
         f'<span class="muted small">{esc(span)}</span></div>'

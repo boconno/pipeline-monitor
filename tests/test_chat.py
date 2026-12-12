@@ -353,3 +353,21 @@ def test_page_has_the_chat_outside_the_repainted_area():
     html = page("<p>body</p>")
     assert html.index('id="view-chat"') > html.index("</main>")
     assert 'data-view="chat"' in Api(None, demo=True).render()
+
+
+def test_ratio_metrics_get_no_sums(settings):
+    from test_dashboard import catalogue_doc
+
+    doc = catalogue_doc()
+    doc["metrics"][0]["additive"] = False
+    fake = FakeApi(catalogue=doc)
+    try:
+        args = {**QUERY, "group_by": "category"}
+        script = Script(tool_reply(call("query_metrics", **args)), text("ok"))
+        make_chat(settings, fake, script).ask("q")
+    finally:
+        fake.close()
+    assert "net_spend: usd (ratio)" in script.seen[0][0]["content"]
+    series = tool_results(script)[0]["series"][0]
+    assert "sum_of_points" not in series and "sum_by_category" not in series
+    assert "a ratio" in series["note"] and series["points"]

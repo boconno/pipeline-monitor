@@ -397,3 +397,26 @@ def test_view_escapes_labels_and_shows_month_change(settings):
     assert "Feb 2026" in html and "→ 0% vs the month before" in html
     assert "Every metric by month" in html
     assert dashboards_card(DashSnapshot(dashboards, now, None)).count('class="row dash"') == 1
+
+
+def test_ratio_splits_are_never_stacked_or_totalled(settings):
+    doc = catalogue_doc()
+    for m in doc["metrics"]:
+        m["additive"] = m["name"] != "net_spend" and False  # every metric a ratio
+    fake = FakeApi(catalogue=doc)
+    try:
+        dashboards = fetch_dashboards(settings, connect=fake.connect, today=TODAY)
+    finally:
+        fake.close()
+    now = datetime(2026, 3, 15, 12, tzinfo=UTC)
+    html = dashboard_view(dashboards[0], DashSnapshot(dashboards, now, None), now)
+    assert ": totals" not in html and "they don&#x27;t add up" not in html
+    assert "they don't add up" in html and "Net spend by category, by month" in html
+
+
+def test_additive_is_optional_but_strict():
+    doc = catalogue_doc()
+    assert parse_catalogue(doc).metrics[0].additive is True
+    doc["metrics"][0]["additive"] = "yes"
+    with pytest.raises(ContractError, match="additive"):
+        parse_catalogue(doc)

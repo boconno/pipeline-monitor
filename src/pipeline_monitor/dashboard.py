@@ -17,7 +17,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from pipeline_monitor.data_view import _table, fmt_bucket, fmt_value, humanize, series_charts
+from pipeline_monitor.data_view import (
+    _ranking,
+    _table,
+    fmt_bucket,
+    fmt_value,
+    humanize,
+    series_charts,
+)
 from pipeline_monitor.metrics import (
     Catalogue,
     Client,
@@ -155,6 +162,34 @@ def monthly_table(d: Dashboard) -> str:
     )
 
 
+def ratio_split(s: Series, title: str, today: date) -> str:
+    """A split share or average: never stacked or totalled (its values don't add up).
+    The latest full month as a ranking of values, and every month in a table."""
+    this_month = today.replace(day=1)
+    full = sorted({p.t for p in s.points if p.t < this_month})
+    parts = []
+    if full:
+        latest = full[-1]
+        month = Series(s.name, s.grain, s.unit, tuple(p for p in s.points if p.t == latest))
+        parts.append(_ranking(month, f"{title}, {fmt_bucket(latest, 'month')}", as_totals=False))
+    keys = sorted({p.k or "other" for p in s.points})
+    values = {(p.t, p.k or "other"): p.v for p in s.points}
+    months = sorted({p.t for p in s.points}, reverse=True)
+    rows = [
+        [fmt_bucket(t, "month")]
+        + [fmt_value(values[(t, k)], s.unit) if (t, k) in values else "–" for k in keys]
+        for t in months
+    ]
+    table = _table(["Month"] + [humanize(k) for k in keys], rows)
+    parts.append(
+        f'<section class="card"><div class="card-head"><h3>{esc(title)}, by month</h3>'
+        "<span class=\"muted small\">each group's own value; they don't add up</span></div>"
+        + table.replace("<details ", "<details open ", 1)
+        + "</section>"
+    )
+    return "".join(parts)
+
+
 def dashboard_view(d: Dashboard, snap: DashSnapshot, now: datetime) -> str:
     today = now.astimezone().date()
     parts = [
@@ -176,7 +211,12 @@ def dashboard_view(d: Dashboard, snap: DashSnapshot, now: datetime) -> str:
         parts.append(series_charts(d.weekly, title=f"{label[d.weekly.name]} by week"))
     if d.split is not None and d.split_by is not None:
         by = humanize(d.split_by).lower()
-        parts.append(series_charts(d.split, title=f"{label[d.split.name]} by {by}, by month"))
+        title = f"{label[d.split.name]} by {by}"
+        info = next(m for m in d.metrics if m.name == d.split.name)
+        if info.additive:
+            parts.append(series_charts(d.split, title=f"{title}, by month"))
+        else:
+            parts.append(ratio_split(d.split, title, today))
     parts.append(monthly_table(d))
     parts.append("</section>")
     return "".join(parts)

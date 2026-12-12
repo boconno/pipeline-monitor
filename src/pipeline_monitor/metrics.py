@@ -48,6 +48,7 @@ class MetricInfo:
     label: str | None
     description: str | None
     dimensions: tuple[str, ...]
+    additive: bool = True  # False for ratios: points can't be added up or stacked
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,12 @@ def parse_catalogue(doc: Any) -> Catalogue:
     metrics = []
     for i, item in enumerate(raw):
         where = f"catalogue.metrics[{i}]"
-        m = _obj(item, where, {"name", "domain", "unit", "label", "description", "dimensions"})
+        m = _obj(
+            item,
+            where,
+            {"name", "domain", "unit", "label", "description", "dimensions"},
+            {"additive"},
+        )
         if not isinstance(m["name"], str) or not SERIES_RE.fullmatch(m["name"]):
             raise ContractError(f"{where}.name: expected a lowercase identifier")
         if not isinstance(m["domain"], str) or not KEY_RE.fullmatch(m["domain"]):
@@ -98,6 +104,9 @@ def parse_catalogue(doc: Any) -> Catalogue:
             isinstance(d, str) and KEY_RE.fullmatch(d) for d in dims
         ):
             raise ContractError(f"{where}.dimensions: expected identifiers")
+        additive = m.get("additive", True)
+        if not isinstance(additive, bool):
+            raise ContractError(f"{where}.additive: expected true or false")
         metrics.append(
             MetricInfo(
                 m["name"],
@@ -106,6 +115,7 @@ def parse_catalogue(doc: Any) -> Catalogue:
                 _text(m["label"], f"{where}.label"),
                 _text(m["description"], f"{where}.description"),
                 tuple(dims),
+                additive,
             )
         )
     return Catalogue(tuple(grains), tuple(metrics))
