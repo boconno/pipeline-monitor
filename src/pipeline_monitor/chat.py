@@ -64,6 +64,9 @@ Rules:
 - Only state what the numbers show. To compare groups (weekdays and weekends, or
   categories), use mean_per_<grain>_by_<dimension>: it allows for groups having
   different numbers of days or weeks. Say which you compared.
+- Weekdays against weekends: grain day, over the last eight weeks or more unless the
+  question names a period. For a ratio, use one grain covering the whole period
+  instead and compare its two values; never average a ratio's points yourself.
 - Use the coarsest grain that answers the question. For a total over a period, read
   sum_of_points. Ratios (marked "ratio" below: shares and averages) have no sums: ask
   at the grain of the period you need.
@@ -245,6 +248,17 @@ class Tools:
         if group_by is not None and not all(group_by in self._metrics[n].dimensions for n in names):
             dims = sorted({d for n in names for d in self._metrics[n].dimensions})
             raise ToolError(f"group_by must be one of {dims}")
+        additive = all(self._metrics[n].additive for n in names)
+        if group_by and grain == "day" and not additive:
+            # A ratio's daily values can't be averaged into a period's value (days
+            # differ in size); a month's value per group is exact.
+            raise ToolError("to split a ratio, use grain month (or week)")
+        if group_by == "is_weekend" and grain != "day" and additive:
+            # A week or month holds 5 weekdays and 2 weekend days: totals or means per
+            # bucket compare unequal spans. Per day is the only fair comparison.
+            raise ToolError(
+                "to compare weekdays with weekends, use grain day (eight weeks or more)"
+            )
         try:
             series = self._query(names, grain, start, end, group_by=group_by)
         except FetchError as exc:
@@ -346,6 +360,12 @@ class Turn:
     error: str | None = None
     tools_used: int = 0
     lookups: list[Lookup] = field(default_factory=list)
+
+
+UNSOURCED = (
+    "Those numbers didn't come from query_metrics in this question. Call query_metrics "
+    "now and answer only from its result."
+)
 
 
 def clean_answer(text: Any) -> str:
@@ -474,12 +494,26 @@ class Chat:
         messages = [{"role": "system", "content": system}, *self._history()]
         messages.append({"role": "user", "content": turn.question})
         tools = Tools(self._query, catalogue, self._today())
+        nudged = False
         try:
             for _ in range(MAX_ROUNDS):
                 reply = self._llm(messages)
                 calls = reply.get("tool_calls") or []
                 if not calls:
-                    turn.answer = clean_answer(reply.get("content")) or None
+                    answer = clean_answer(reply.get("content")) or None
+                    if answer and not tools.lookups and re.search(r"\d", answer):
+                        # Numbers without a lookup this turn are made up (often copied
+                        # from an earlier answer's pattern). One nudge, then refuse.
+                        if not nudged:
+                            nudged = True
+                            messages += [
+                                {"role": "assistant", "content": answer},
+                                {"role": "user", "content": UNSOURCED},
+                            ]
+                            continue
+                        turn.error = "the model answered without looking the numbers up"
+                        break
+                    turn.answer = answer
                     if turn.answer is None:
                         turn.error = "the model gave an empty answer; try asking again"
                     break

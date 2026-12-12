@@ -371,3 +371,72 @@ def test_ratio_metrics_get_no_sums(settings):
     series = tool_results(script)[0]["series"][0]
     assert "sum_of_points" not in series and "sum_by_category" not in series
     assert "a ratio" in series["note"] and series["points"]
+
+
+def test_weekends_compared_per_day_only(settings):
+    from test_dashboard import catalogue_doc
+
+    doc = catalogue_doc()
+    doc["metrics"][0]["dimensions"] = ["category", "is_weekend"]
+    fake = FakeApi(catalogue=doc)
+    try:
+        args = {**QUERY, "group_by": "is_weekend"}  # grain month
+        script = Script(tool_reply(call("query_metrics", **args)), text("ok"))
+        turn = make_chat(settings, fake, script).ask("q")
+    finally:
+        fake.close()
+    assert "use grain day" in tool_results(script)[0]["error"]
+    assert not turn.lookups
+
+
+def test_numbers_without_a_lookup_get_one_nudge_then_an_error(settings, api):
+    script = Script(text("You spent $108.30 on weekends."), text("Still $108.30."))
+    turn = make_chat(settings, api, script).ask("did I spend more on weekends?")
+    assert turn.answer is None and "without looking the numbers up" in turn.error
+    assert "didn't come from query_metrics" in script.seen[1][-1]["content"]
+
+
+def test_a_nudge_that_leads_to_a_lookup_is_answered(settings, api):
+    script = Script(
+        text("About $100."),
+        tool_reply(call("query_metrics", **QUERY)),
+        text("You spent $50 in January."),
+    )
+    turn = make_chat(settings, api, script).ask("q")
+    assert turn.answer == "You spent $50 in January." and turn.lookups
+
+
+def test_answers_without_numbers_need_no_lookup(settings, api):
+    script = Script(text("That isn't covered yet: sleep_hours would answer it."))
+    turn = make_chat(settings, api, script).ask("how did I sleep?")
+    assert turn.answer.startswith("That isn't covered yet") and not turn.error
+
+
+def test_ratios_compare_weekends_at_any_grain(settings):
+    from test_dashboard import catalogue_doc
+
+    doc = catalogue_doc()
+    doc["metrics"][0].update(dimensions=["category", "is_weekend"], additive=False)
+    fake = FakeApi(catalogue=doc)
+    try:
+        args = {**QUERY, "group_by": "is_weekend"}
+        script = Script(tool_reply(call("query_metrics", **args)), text("ok"))
+        turn = make_chat(settings, fake, script).ask("q")
+    finally:
+        fake.close()
+    assert "error" not in tool_results(script)[0] and turn.lookups
+
+
+def test_ratio_splits_are_refused_per_day(settings):
+    from test_dashboard import catalogue_doc
+
+    doc = catalogue_doc()
+    doc["metrics"][0].update(dimensions=["category", "is_weekend"], additive=False)
+    fake = FakeApi(catalogue=doc)
+    try:
+        args = {**QUERY, "grain": "day", "group_by": "is_weekend"}
+        script = Script(tool_reply(call("query_metrics", **args)), text("ok"))
+        turn = make_chat(settings, fake, script).ask("q")
+    finally:
+        fake.close()
+    assert "use grain month" in tool_results(script)[0]["error"] and not turn.lookups

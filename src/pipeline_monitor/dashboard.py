@@ -162,6 +162,13 @@ def monthly_table(d: Dashboard) -> str:
     )
 
 
+DOMAIN_LABELS = {"tv": "TV"}
+
+
+def domain_label(domain: str) -> str:
+    return DOMAIN_LABELS.get(domain) or humanize(domain)
+
+
 def ratio_split(s: Series, title: str, today: date) -> str:
     """A split share or average: never stacked or totalled (its values don't add up).
     The latest full month as a ranking of values, and every month in a table."""
@@ -195,7 +202,7 @@ def dashboard_view(d: Dashboard, snap: DashSnapshot, now: datetime) -> str:
     parts = [
         f'<section class="view" id="view-dash-{esc(d.domain)}" hidden>',
         '<button class="back" data-view="summary">‹ All pipelines</button>',
-        f'<div class="detail-head"><h2>{esc(humanize(d.domain))}</h2></div>',
+        f'<div class="detail-head"><h2>{esc(domain_label(d.domain))}</h2></div>',
         '<p class="muted small">From the metrics API on the Pi, kept in memory only. '
         f"Updated {esc(fmt_ago(snap.fetched_at, now))}. The newest column is the period so "
         "far.</p>",
@@ -238,8 +245,8 @@ def dashboards_card(snap: DashSnapshot | None) -> str:
     for d in snap.dashboards:
         body.append(
             f'<button class="row dash" data-view="dash-{esc(d.domain)}" '
-            f'aria-label="{esc(humanize(d.domain))} dashboard">'
-            f'<span class="row-name">{esc(humanize(d.domain))}</span>'
+            f'aria-label="{esc(domain_label(d.domain))} dashboard">'
+            f'<span class="row-name">{esc(domain_label(d.domain))}</span>'
             f'<span class="row-reason">{len(d.metrics)} metrics</span>'
             '<span class="chev" aria-hidden="true">›</span></button>'
         )

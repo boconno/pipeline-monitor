@@ -420,3 +420,9 @@ def test_additive_is_optional_but_strict():
     doc["metrics"][0]["additive"] = "yes"
     with pytest.raises(ContractError, match="additive"):
         parse_catalogue(doc)
+
+
+def test_domain_labels():
+    from pipeline_monitor.dashboard import domain_label
+
+    assert domain_label("tv") == "TV" and domain_label("amex") == "Amex"
