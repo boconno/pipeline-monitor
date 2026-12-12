@@ -82,6 +82,6 @@ Design and decisions: the insights repo's ADRs 005 (serving layer) and 015 (Pi a
 
 | # | Step | Repo | State |
 |---|---|---|---|
-| 13 | Dashboard pages per domain from the metrics API (insights plan step 7) | pipeline-monitor | built; works once the API is up on the Pi |
-| 14 | Chat: a local model (Ollama, qwen3:8b) whose only tools are the API's list and query; answers with charts and their lookups (insights plan step 8, ADR 009) | pipeline-monitor | built; works once the API is up on the Pi |
-| 15 | Ratio metrics (shares, averages; `additive: false` in the API's catalogue) are never stacked, totalled or summed in dashboards or the chat. The chat compares weekdays with weekends per day (sums) or per month (ratios), and refuses an answer whose numbers had no lookup | pipeline-monitor | built with insights plan steps 9 and 9b |
+| 13 | Dashboard pages per domain from the metrics API (insights plan step 7) | pipeline-monitor | live 2026-12-12 |
+| 14 | Chat: a local model (Ollama, qwen3:8b) whose only tools are the API's list and query; answers with charts and their lookups (insights plan step 8, ADR 009) | pipeline-monitor | live 2026-12-12 |
+| 15 | Ratio metrics (shares, averages; `additive: false` in the API's catalogue) are never stacked, totalled or summed in dashboards or the chat. The chat compares weekdays with weekends per day (sums) or per month (ratios), and refuses an answer whose numbers had no lookup | pipeline-monitor | live 2026-12-12 |
