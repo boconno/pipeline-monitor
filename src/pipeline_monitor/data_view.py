@@ -117,7 +117,7 @@ def _table(headers: list[str], rows: list[list[str]], num_from: int = 1) -> str:
 # --- chart forms -----------------------------------------------------------------------
 
 
-def _plain_columns(series: Series) -> str:
+def _plain_columns(series: Series, title: str | None = None) -> str:
     by_time = {p.t: p.v for p in series.points}
     times = buckets(series)
     unit = series.unit
@@ -135,7 +135,7 @@ def _plain_columns(series: Series) -> str:
     )
     first, last = (fmt_bucket(times[0], series.grain), fmt_bucket(times[-1], series.grain))
     return column_chart(
-        humanize(series.name),
+        title or humanize(series.name),
         columns,
         tick=lambda v: fmt_tick(v, unit),
         legend=[],
@@ -151,7 +151,7 @@ def _category_order(series: Series) -> list[str]:
     return sorted(totals, key=lambda k: (-totals[k], k))
 
 
-def _stacked(series: Series) -> str:
+def _stacked(series: Series, title: str | None = None) -> str:
     """Stacked columns: the top categories in fixed slots, everything else as Other."""
     order = _category_order(series)
     top = order[:TOP_CATEGORIES]
@@ -206,7 +206,7 @@ def _stacked(series: Series) -> str:
             for t in times
         ],
     )
-    title = humanize(series.name)
+    title = title or humanize(series.name)
     return (
         f'<section class="card chart-card"><div class="card-head"><h3>{esc(title)}</h3></div>'
         f'<div class="legend wrap">{legend}</div>'
@@ -218,7 +218,7 @@ def _stacked(series: Series) -> str:
     )
 
 
-def _ranking(series: Series) -> str:
+def _ranking(series: Series, title: str | None = None) -> str:
     """Each category's total over the whole period, largest first: one hue, labeled ends."""
     totals: dict[str, float] = defaultdict(float)
     for p in series.points:
@@ -242,7 +242,7 @@ def _ranking(series: Series) -> str:
         f'<span class="rank-value">{esc(fmt_value(v, unit))}</span></div>'
         for k, v in rows
     )
-    title = f"{humanize(series.name)}: totals"
+    title = f"{title or humanize(series.name)}: totals"
     return (
         f'<section class="card chart-card"><div class="card-head"><h3>{esc(title)}</h3>'
         f'<span class="muted small">{esc(span)}</span></div>'
@@ -250,7 +250,7 @@ def _ranking(series: Series) -> str:
     )
 
 
-def _heatmap(series: Series) -> str:
+def _heatmap(series: Series, title: str | None = None) -> str:
     """Rows are local days (newest at the bottom), columns the 24 local hours."""
     values: dict[tuple[date, int], float] = {}
     for p in series.points:
@@ -291,7 +291,7 @@ def _heatmap(series: Series) -> str:
         ["Hour", humanize(series.name)],
         [[f"{d:%a %b %-d}, {h:02d}:00", fmt_value(v, unit)] for (d, h), v in sorted(shown.items())],
     )
-    title = humanize(series.name)
+    title = title or humanize(series.name)
     return (
         f'<section class="card chart-card"><div class="card-head"><h3>{esc(title)}</h3>'
         f"{legend}</div>"
@@ -302,17 +302,18 @@ def _heatmap(series: Series) -> str:
     )
 
 
-def series_charts(series: Series, *, rank: bool = True) -> str:
+def series_charts(series: Series, *, rank: bool = True, title: str | None = None) -> str:
+    """`title` replaces the series name as the charts' heading (still escaped)."""
     if not series.points:
         return (
-            f'<section class="card"><h3>{esc(humanize(series.name))}</h3>'
+            f'<section class="card"><h3>{esc(title or humanize(series.name))}</h3>'
             '<p class="muted">No data yet.</p></section>'
         )
     if series.grain == "hour":
-        return _heatmap(series)
+        return _heatmap(series, title)
     if series.keys:
-        return _stacked(series) + (_ranking(series) if rank else "")
-    return _plain_columns(series)
+        return _stacked(series, title) + (_ranking(series, title) if rank else "")
+    return _plain_columns(series, title)
 
 
 # --- the section on a pipeline's page --------------------------------------------------

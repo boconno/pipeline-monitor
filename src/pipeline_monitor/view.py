@@ -163,7 +163,7 @@ def host_section(report: Report) -> str:
     )
 
 
-def summary_view(report: Report, now: datetime) -> str:
+def summary_view(report: Report, now: datetime, extra: str = "") -> str:
     rows = []
     for p in report.pipelines:
         result = _assess(p, now)
@@ -191,7 +191,7 @@ def summary_view(report: Report, now: datetime) -> str:
         '<section class="card"><div class="card-head"><h2>Pipelines</h2>'
         '<span class="muted small">recent runs: oldest → newest</span></div>'
         f'<div class="rows">{"".join(rows)}</div></section>'
-        "</section>"
+        f"{extra}</section>"
     )
 
 
@@ -501,8 +501,9 @@ def _data(name: str, data, now: datetime) -> str:
 # --- whole body ------------------------------------------------------------------------
 
 
-def render_body(snap: Snapshot, now: datetime | None = None, data=None) -> str:
-    """`data`: a data_view.DataSnapshot (summaries in memory), or None for no data section."""
+def render_body(snap: Snapshot, now: datetime | None = None, data=None, dash=None) -> str:
+    """`data`: a data_view.DataSnapshot (summaries in memory), or None for no data section.
+    `dash`: a dashboard.DashSnapshot (metrics API answers in memory), or None for none."""
     now = now or datetime.now(UTC)
     report = snap.report
 
@@ -536,10 +537,13 @@ def render_body(snap: Snapshot, now: datetime | None = None, data=None) -> str:
             "<p>No report yet.</p></section></section>"
         )
         return "".join(top)
+    from pipeline_monitor.dashboard import dashboard_views, dashboards_card  # imports us
+
     return (
         "".join(top)
-        + summary_view(report, now)
+        + summary_view(report, now, dashboards_card(dash))
         + "".join(detail_view(p, now, data) for p in report.pipelines)
+        + dashboard_views(dash, now)
     )
 
 
@@ -605,6 +609,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tile-value { font-size: 18px; font-weight: 600; }
 .tile-sub { font-size: 11px; color: var(--text-2); }
 .rows { display: flex; flex-direction: column; }
+.row.dash { grid-template-columns: 110px 1fr 14px; }
+.tiles.dash { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 14px; }
 .row { display: grid; grid-template-columns: 110px 86px 1fr auto 140px 14px; gap: 12px;
   align-items: center; text-align: left; background: none; border: 0;
   border-top: 1px solid var(--line); padding: 10px 6px; border-radius: 0; }

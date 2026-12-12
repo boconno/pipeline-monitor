@@ -22,6 +22,7 @@ from pipeline_monitor.settings import (
     CONFIG_FILE,
     DEFAULT_DATA_KEY,
     DEFAULT_KEY,
+    DEFAULT_METRICS_KEY,
     DEFAULT_REFRESH_MINUTES,
     Settings,
     SettingsError,
@@ -42,6 +43,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
             Path(args.key).expanduser(),
             args.refresh_minutes,
             Path(args.data_key).expanduser(),
+            Path(args.metrics_key).expanduser(),
         )
         save_settings(settings)
     except SettingsError as exc:
@@ -54,6 +56,11 @@ def cmd_setup(args: argparse.Namespace) -> int:
         print(
             f"Note: no data key at {settings.data_key} yet: data charts stay off until it exists "
             "(see deploy/raspberry-pi/README.md, 'Adding the data key')"
+        )
+    if not settings.metrics_key.exists():
+        print(
+            f"Note: no metrics key at {settings.metrics_key} yet: dashboards stay off until it "
+            "exists (see README.md, 'Dashboards')"
         )
     return 0
 
@@ -146,6 +153,11 @@ def main(argv: list[str] | None = None) -> int:
     setup.add_argument("--refresh-minutes", type=int, default=DEFAULT_REFRESH_MINUTES)
     setup.add_argument(
         "--data-key", default=str(DEFAULT_DATA_KEY), help="the monitor-data private key"
+    )
+    setup.add_argument(
+        "--metrics-key",
+        default=str(DEFAULT_METRICS_KEY),
+        help="the metrics-tunnel private key (insights' metrics API)",
     )
     setup.set_defaults(func=cmd_setup)
 

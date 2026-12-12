@@ -66,3 +66,20 @@ for now (the user's choice).
 | 12 | Deploy steps 8-11 in one Pi session: pipeline-monitor `setup.sh --data-key`, then amex (fetch + `reset --hard` once) and radar updates | — | done (2026-12-09; amex summary confirmed after the 2026-12-10 13:00 run) |
 
 Later, optional: alerts (email or push) for failures and staleness.
+
+## Dashboards from the data platform (started 2026-12-12)
+
+Goal: a page per domain (amex, then whoop and radar as they join) built on the
+platform's metrics API, so the app shows the same numbers as the chatbot and website.
+Design and decisions: the insights repo's ADRs 005 (serving layer) and 015 (Pi access).
+
+- **One door to the data.** The app reads the API through `ssh -W` as `metrics-tunnel`,
+  whose key can only forward to 127.0.0.1:8765. No new key on the Pi for this app, no
+  local port, and the `monitor` and `monitor-data` keys don't change.
+- **Driven by the catalogue:** tiles, a weekly chart, a category split and a monthly
+  table for each domain the API lists.
+- **Memory only**, like the data summaries; asked at most every 30 minutes.
+
+| # | Step | Repo | State |
+|---|---|---|---|
+| 13 | Dashboard pages per domain from the metrics API (insights plan step 7) | pipeline-monitor | built; works once the API is up on the Pi |

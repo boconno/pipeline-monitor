@@ -28,6 +28,9 @@ restricted SSH key and shows a summary and per-pipeline details. Plan and progre
   them, and never put them in the status cache.
 - Two logins, kept apart: `monitor` reads statuses (group `pipeline-status`),
   `monitor-data` reads summaries (group `pipeline-summary`). Neither joins the other's group.
+- Dashboards read the insights metrics API through `ssh -W` as `metrics-tunnel` (a login
+  owned by the insights repo, its key limited to forwarding to 127.0.0.1:8765). Their
+  answers follow the summaries' rule: memory only, never cached, saved or logged.
 - The contract is strict: unknown keys rejected, text fields are identifiers only. Don't
   loosen it to fit a pipeline; fix the pipeline's writer.
 - Error messages name fields, never values from a file.

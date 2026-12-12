@@ -7,8 +7,9 @@ import sys
 import threading
 from datetime import UTC, datetime
 
+from pipeline_monitor.dashboard import MIN_AGE, DashSnapshot, fetch_dashboards
 from pipeline_monitor.data_view import DataSnapshot
-from pipeline_monitor.demo import demo_report, demo_summaries
+from pipeline_monitor.demo import demo_dashboards, demo_report, demo_summaries
 from pipeline_monitor.fetch import (
     DataNotSetUp,
     FetchError,
@@ -17,6 +18,7 @@ from pipeline_monitor.fetch import (
     load_cache,
     save_cache,
 )
+from pipeline_monitor.metrics import MetricsNotSetUp
 from pipeline_monitor.settings import DEFAULT_REFRESH_MINUTES, Settings
 from pipeline_monitor.view import Snapshot, page, render_body
 
@@ -26,7 +28,8 @@ class Api:
 
     pywebview exposes public attributes to the page, so all state is underscore-private.
 
-    Data summaries (`self._data`) live in memory only: never cached, saved or logged.
+    Data summaries (`self._data`) and dashboards (`self._dash`) live in memory only:
+    never cached, saved or logged.
     """
 
     def __init__(
@@ -37,6 +40,7 @@ class Api:
         demo: bool = False,
         fetch=fetch_report,
         fetch_data=fetch_summaries,
+        fetch_dash=fetch_dashboards,
         cache_load=load_cache,
         cache_save=save_cache,
     ) -> None:
@@ -45,13 +49,13 @@ class Api:
         self._demo = demo
         self._fetch = fetch
         self._fetch_data = fetch_data
+        self._fetch_dash = fetch_dash
         self._cache_save = cache_save
         self._lock = threading.Lock()
         self._data: DataSnapshot | None = None
+        self._dash: DashSnapshot | None = None
         if demo:
-            now = datetime.now(UTC)
-            self._snap = Snapshot(demo_report(), now, None, demo=True)
-            self._data = DataSnapshot(demo_summaries(now), now, None)
+            self._load_demo()
         else:
             cached = cache_load()
             self._snap = Snapshot(
@@ -60,8 +64,14 @@ class Api:
                 settings_error,
             )
 
+    def _load_demo(self) -> None:
+        now = datetime.now(UTC)
+        self._snap = Snapshot(demo_report(), now, None, demo=True)
+        self._data = DataSnapshot(demo_summaries(now), now, None)
+        self._dash = DashSnapshot(demo_dashboards(now), now, None)
+
     def render(self) -> str:
-        return render_body(self._snap, data=self._data)
+        return render_body(self._snap, data=self._data, dash=self._dash)
 
     def client_error(self, message: str) -> None:
         """A problem the page hit (its own messages only); goes to the app's log file."""
@@ -73,9 +83,7 @@ class Api:
 
     def refresh(self) -> str:
         if self._demo:
-            now = datetime.now(UTC)
-            self._snap = Snapshot(demo_report(), now, None, demo=True)
-            self._data = DataSnapshot(demo_summaries(now), now, None)
+            self._load_demo()
             return self.render()
         if self._settings is None:
             self._snap = Snapshot(self._snap.report, self._snap.fetched_at, self._settings_error)
@@ -87,6 +95,7 @@ class Api:
         try:
             self._refresh_status()
             self._refresh_data()
+            self._refresh_dash()
         finally:
             self._lock.release()
         return self.render()
@@ -119,6 +128,25 @@ class Api:
                 keep.report if keep else None, keep.fetched_at if keep else None, str(exc)
             )
             self.client_error(f"data fetch failed: {exc}")
+
+    def _refresh_dash(self) -> None:
+        """Dashboards from the metrics API, into memory, at most every MIN_AGE.
+        A failure keeps the last good ones."""
+        previous = self._dash
+        now = datetime.now(UTC)
+        fresh = previous is not None and previous.error is None and not previous.off
+        if fresh and previous.fetched_at and now - previous.fetched_at < MIN_AGE:
+            return
+        try:
+            self._dash = DashSnapshot(self._fetch_dash(self._settings), now, None)
+        except MetricsNotSetUp:
+            self._dash = DashSnapshot((), None, None, off=True)
+        except FetchError as exc:
+            keep = previous if previous is not None and not previous.off else None
+            self._dash = DashSnapshot(
+                keep.dashboards if keep else (), keep.fetched_at if keep else None, str(exc)
+            )
+            self.client_error(f"dashboard fetch failed: {exc}")
 
 
 def run_app(api: Api) -> None:

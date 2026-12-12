@@ -251,3 +251,43 @@ def demo_summaries(now: datetime | None = None):
             ],
         }
     )
+
+
+def demo_dashboards(now: datetime | None = None):
+    """A made-up spending dashboard in the metrics API's shape, for `app --demo` and tests."""
+    from pipeline_monitor.dashboard import Dashboard, _months_back
+    from pipeline_monitor.metrics import MetricInfo
+    from pipeline_monitor.summary import Point, Series
+
+    now = now or datetime.now(UTC)
+    today = now.astimezone().date()
+    rng = random.Random(23)
+    cats = list(_DEMO_CATEGORIES)
+    metrics = (
+        MetricInfo("net_spend", "spending", "usd", "Net spend", None, ("category",)),
+        MetricInfo("purchases", "spending", "count", "Purchases", None, ("category",)),
+    )
+    months = [_months_back(today, back) for back in range(12, -1, -1)]
+    spend = [Point(m, None, round(rng.uniform(1800, 3200), 2)) for m in months]
+    count = [Point(m, None, float(rng.randint(40, 90))) for m in months]
+    monday = today - timedelta(days=today.weekday())
+    weeks = [monday - timedelta(weeks=back) for back in range(25, -1, -1)]
+    weekly = [Point(w, None, round(rng.uniform(350, 800), 2)) for w in weeks]
+    split = [
+        Point(m, c, round(_DEMO_CATEGORIES[c] * rng.uniform(2, 9), 2))
+        for m in months[-6:]
+        for c in cats
+    ]
+    return (
+        Dashboard(
+            "spending",
+            metrics,
+            (
+                Series("net_spend", "month", "usd", tuple(spend)),
+                Series("purchases", "month", "count", tuple(count)),
+            ),
+            Series("net_spend", "week", "usd", tuple(weekly)),
+            Series("net_spend", "month", "usd", tuple(split)),
+            "category",
+        ),
+    )

@@ -104,6 +104,8 @@ def _explain_ssh_failure(stderr: bytes, key_name: str = "monitor key") -> str:
     if "host key verification failed" in text:
         return "the Pi's host key isn't known or has changed: check known_hosts"
     if "permission denied" in text:
+        if key_name == "metrics key":
+            return "the Pi rejected the metrics key (was insights' setup.sh run with --tunnel-key?)"
         flag = "--data-key" if key_name == "data key" else "--key"
         return f"the Pi rejected the {key_name} (was setup.sh run with {flag}?)"
     if "no such identity" in text or "no such file" in text:

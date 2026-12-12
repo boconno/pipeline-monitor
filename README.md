@@ -51,6 +51,24 @@ Settings > Privacy & Security > Local Network. Turn it on, then quit and reopen 
 Until then the app says it can't reach the Pi, while `pipeline-monitor status` in
 Terminal (which has its own permission) works. A new Python from uv may need it again.
 
+## Dashboards
+
+Each domain on the personal data platform (amex spending first) gets its own page,
+built from the [insights](https://github.com/boconno/insights) metrics API: last month's
+totals with the change from the month before, a weekly chart, a split by category, and
+a table of every metric by month. The pages follow the API's catalogue, so a new metric
+or domain shows up without a change here.
+
+- **How it connects:** `ssh -W` to the API at 127.0.0.1:8765 on the Pi, as the
+  `metrics-tunnel` login. Nothing listens on a port on this Mac, and that login's key can
+  forward to the API's address only: no shell, no commands (insights ADR 015).
+- **Key:** `~/.ssh/metrics_tunnel_ed25519` by default (`setup --metrics-key` to change
+  it); installed on the Pi by insights' `setup.sh --tunnel-key`. With no key, the
+  dashboards say they're off and everything else works as before.
+- **Memory only:** answers are validated (unknown keys refused, the summary contract's
+  rules for every series) and never cached, saved or logged. The app asks at most every
+  30 minutes, since the data changes once a day.
+
 ## On the Pi
 
 `sudo -u monitor pipelines` prints a table (status files are readable by the monitor's
