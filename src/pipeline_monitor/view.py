@@ -522,6 +522,7 @@ def render_body(snap: Snapshot, now: datetime | None = None, data=None, dash=Non
         '<div class="top-right">',
         '<span class="tag">demo data</span>' if snap.demo else "",
         f'<span class="muted small">updated {esc(updated)}</span>',
+        '<button class="refresh" data-view="chat">Ask</button>',
         '<button class="refresh" data-action="refresh">Refresh</button>',
         "</div></header>",
     ]
@@ -575,6 +576,7 @@ body { margin: 0; background: var(--bg); color: var(--text);
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   font-variant-numeric: tabular-nums; -webkit-user-select: text; }
 #app { max-width: 980px; margin: 0 auto; padding: 18px 22px 40px; }
+#view-chat { max-width: 980px; margin: -22px auto 0; padding: 0 22px 40px; }
 h1 { font-size: 20px; margin: 0; display: flex; gap: 10px; align-items: center; }
 h2 { font-size: 15px; margin: 0; }
 h3 { font-size: 12px; margin: 0 0 8px; color: var(--text-2); text-transform: uppercase;
@@ -610,6 +612,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tile-sub { font-size: 11px; color: var(--text-2); }
 .rows { display: flex; flex-direction: column; }
 .row.dash { grid-template-columns: 110px 1fr 14px; }
+.chat-top { display: flex; justify-content: space-between; }
+#chat-log { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+.msg { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; max-width: 85%; }
+.msg p { margin: 4px 0; }
+.msg.user { align-self: flex-end; white-space: pre-wrap; background: var(--line); }
+.msg.bot { align-self: flex-start; max-width: 100%; width: 100%; box-sizing: border-box; }
+.msg.problem { color: var(--critical-text); }
+.chat-form { display: flex; gap: 8px; align-items: flex-end; }
+.chat-form textarea { flex: 1; font: inherit; color: inherit; background: none; resize: vertical;
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 .tiles.dash { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 14px; }
 .row { display: grid; grid-template-columns: 110px 86px 1fr auto 140px 14px; gap: 12px;
   align-items: center; text-align: left; background: none; border: 0;
@@ -758,8 +770,57 @@ async function refresh() {
 }
 document.addEventListener("click", (event) => {
   const viewEl = event.target.closest("[data-view]");
-  if (viewEl) { show(viewEl.dataset.view); return; }
+  if (viewEl) {
+    show(viewEl.dataset.view);
+    if (viewEl.dataset.view === "chat") document.getElementById("chat-input").focus();
+    return;
+  }
   if (event.target.closest("[data-action=refresh]")) refresh();
+  if (event.target.closest("[data-action=chat-reset]")) resetChat();
+});
+// The chat: answers come back as HTML built (and escaped) in Python.
+let asking = false;
+function chatLog(html) {
+  const log = document.getElementById("chat-log");
+  log.innerHTML = html;
+  const last = log.lastElementChild;
+  if (last) last.scrollIntoView({block: "end"});
+}
+async function ask(event) {
+  event.preventDefault();
+  const box = document.getElementById("chat-input");
+  const text = box.value.trim();
+  if (!text || asking) return;
+  asking = true;
+  const send = document.getElementById("chat-send");
+  send.disabled = true; send.textContent = "Thinking…";
+  const log = document.getElementById("chat-log");
+  const hint = log.querySelector(".chat-hint");
+  if (hint) hint.remove();
+  const mine = document.createElement("div");
+  mine.className = "msg user";
+  mine.textContent = text;
+  log.appendChild(mine);
+  mine.scrollIntoView({block: "end"});
+  try {
+    chatLog(await window.pywebview.api.ask(text));
+    box.value = "";
+  } catch (e) {
+    problem("The chat failed inside the app (" + (e && e.name || "error") + "). " +
+            "Details: ~/Library/Logs/pipeline-monitor.log");
+  } finally {
+    asking = false;
+    send.disabled = false; send.textContent = "Ask";
+    box.focus();
+  }
+}
+async function resetChat() {
+  if (asking) return;
+  try { chatLog(await window.pywebview.api.chat_reset()); } catch (e) { /* stays as is */ }
+}
+document.getElementById("chat-form").addEventListener("submit", ask);
+document.getElementById("chat-input").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) ask(event);
 });
 // One tooltip for every chart column: the value first, then when and how the run went.
 // Text goes in with textContent only.
@@ -792,7 +853,7 @@ document.addEventListener("focusin", (event) => {
 });
 document.addEventListener("focusout", hideTip);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") show("summary");
+  if (event.key === "Escape" && event.target.id !== "chat-input") show("summary");
   if ((event.metaKey || event.ctrlKey) && event.key === "r") { event.preventDefault(); refresh(); }
 });
 let started = false;
@@ -803,6 +864,7 @@ async function boot() {
   started = true;
   try {
     paint(await window.pywebview.api.render());
+    chatLog(await window.pywebview.api.chat_render());
     refresh();
     const minutes = await window.pywebview.api.refresh_minutes();
     setInterval(refresh, minutes * 60 * 1000);
@@ -824,6 +886,23 @@ setTimeout(() => {
 }, 8000);
 """
 
+# The chat sits outside #app, so the 30-second repaint never wipes a half-typed question.
+CHAT_SHELL = (
+    '<section class="view chat" id="view-chat" hidden>'
+    '<div class="chat-top"><button class="back" data-view="summary">‹ All pipelines</button>'
+    '<button class="back" data-action="chat-reset">New chat</button></div>'
+    "<h2>Ask about your data</h2>"
+    '<div id="chat-log" aria-live="polite"></div>'
+    '<form id="chat-form" class="chat-form">'
+    '<textarea id="chat-input" rows="2" maxlength="1000" '
+    'placeholder="How much did I spend on dining last month?" aria-label="Your question">'
+    "</textarea>"
+    '<button id="chat-send" class="refresh" type="submit">Ask</button></form>'
+    '<p class="muted small">A model on this Mac answers by looking up metrics from the Pi. '
+    "Nothing is saved: closing the app or New chat forgets it all.</p>"
+    "</section>"
+)
+
 # 'unsafe-eval' is required by pywebview's own bridge, which builds the Python-calling
 # functions with `new Function(...)` (webview/js/api.js). Without it the bridge never
 # appears and the window can't refresh. Nothing can be fetched or loaded from anywhere
@@ -843,5 +922,6 @@ def page(body: str) -> str:
         '<div id="client-problem" class="banner" role="alert" hidden></div>'
         '<div id="tip" role="tooltip" hidden></div>'
         f'<main id="app">{body}</main>'
+        f"{CHAT_SHELL}"
         f"<script>{JS}</script></body></html>"
     )

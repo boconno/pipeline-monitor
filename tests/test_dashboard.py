@@ -70,7 +70,8 @@ def answer(body: dict) -> dict:
     series = []
     for name in body["metrics"]:
         if "group_by" in body:
-            points = [[start.isoformat(), k, PLANTED] for k in ("dining", "groceries")]
+            first = start.replace(day=1) if grain == "month" else start  # a whole bucket
+            points = [[first.isoformat(), k, PLANTED] for k in ("dining", "groceries")]
         elif grain == "month":
             months = [date(2026, m, 1) for m in (1, 2, 3)]
             points = [[m.isoformat(), None, PLANTED + i] for i, m in enumerate(months)]

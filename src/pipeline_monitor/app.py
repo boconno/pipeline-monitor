@@ -7,6 +7,7 @@ import sys
 import threading
 from datetime import UTC, datetime
 
+from pipeline_monitor.chat import Chat, demo_turn, render_turns
 from pipeline_monitor.dashboard import MIN_AGE, DashSnapshot, fetch_dashboards
 from pipeline_monitor.data_view import DataSnapshot
 from pipeline_monitor.demo import demo_dashboards, demo_report, demo_summaries
@@ -41,6 +42,7 @@ class Api:
         fetch=fetch_report,
         fetch_data=fetch_summaries,
         fetch_dash=fetch_dashboards,
+        chat: Chat | None = None,
         cache_load=load_cache,
         cache_save=save_cache,
     ) -> None:
@@ -54,6 +56,8 @@ class Api:
         self._lock = threading.Lock()
         self._data: DataSnapshot | None = None
         self._dash: DashSnapshot | None = None
+        # The conversation lives here only: never cached, saved or logged.
+        self._chat = chat or Chat(settings)
         if demo:
             self._load_demo()
         else:
@@ -72,6 +76,24 @@ class Api:
 
     def render(self) -> str:
         return render_body(self._snap, data=self._data, dash=self._dash)
+
+    def chat_render(self) -> str:
+        return render_turns(self._chat.turns, demo=self._demo)
+
+    def ask(self, question: str) -> str:
+        """Answer one question (a few seconds to a minute) and return the whole chat."""
+        if self._demo:
+            self._chat.turns.append(demo_turn(str(question)[:1000], datetime.now(UTC)))
+        else:
+            turn = self._chat.ask(question)
+            if turn.error:
+                # The error names a problem, never a value; the question isn't logged.
+                self.client_error(f"chat: {turn.error}")
+        return self.chat_render()
+
+    def chat_reset(self) -> str:
+        self._chat.reset()
+        return self.chat_render()
 
     def client_error(self, message: str) -> None:
         """A problem the page hit (its own messages only); goes to the app's log file."""

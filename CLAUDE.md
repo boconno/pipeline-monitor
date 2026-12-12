@@ -31,6 +31,9 @@ restricted SSH key and shows a summary and per-pipeline details. Plan and progre
 - Dashboards read the insights metrics API through `ssh -W` as `metrics-tunnel` (a login
   owned by the insights repo, its key limited to forwarding to 127.0.0.1:8765). Their
   answers follow the summaries' rule: memory only, never cached, saved or logged.
+- The chat's model runs on this Mac's loopback only. Its tools are the API's list and
+  query, nothing else: no SQL, no rows, no files. Numbers it quotes are computed in code.
+  Questions and answers are memory only, and logs name errors, never questions or values.
 - The contract is strict: unknown keys rejected, text fields are identifiers only. Don't
   loosen it to fit a pipeline; fix the pipeline's writer.
 - Error messages name fields, never values from a file.

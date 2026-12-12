@@ -69,6 +69,24 @@ or domain shows up without a change here.
   rules for every series) and never cached, saved or logged. The app asks at most every
   30 minutes, since the data changes once a day.
 
+## Chat
+
+**Ask** (top right) opens a chat about your data. A model on this Mac answers by looking
+up metrics from the same API as the dashboards, and can show a chart with its answer
+(insights ADR 009).
+
+- **The model:** [Ollama](https://ollama.com) with `qwen3:8b`, running on this Mac only
+  (`brew install ollama && brew services start ollama && ollama pull qwen3:8b`). Any
+  OpenAI-compatible server on 127.0.0.1 works: set `chat_model` and `chat_port` in the
+  config file.
+- **What it can do:** list metrics and query them, nothing else. Every query is checked
+  against the catalogue here and again by the API. It never sees rows or merchant names,
+  and never writes SQL.
+- **Accuracy:** sums, per-day means and date ranges are computed in code and handed to
+  the model; under each answer you see exactly what it looked up.
+- **Memory only:** questions, answers and charts are never saved or logged. New chat, or
+  closing the app, forgets them.
+
 ## On the Pi
 
 `sudo -u monitor pipelines` prints a table (status files are readable by the monitor's

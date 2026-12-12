@@ -83,3 +83,4 @@ Design and decisions: the insights repo's ADRs 005 (serving layer) and 015 (Pi a
 | # | Step | Repo | State |
 |---|---|---|---|
 | 13 | Dashboard pages per domain from the metrics API (insights plan step 7) | pipeline-monitor | built; works once the API is up on the Pi |
+| 14 | Chat: a local model (Ollama, qwen3:8b) whose only tools are the API's list and query; answers with charts and their lookups (insights plan step 8, ADR 009) | pipeline-monitor | built; works once the API is up on the Pi |
