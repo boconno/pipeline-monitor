@@ -90,4 +90,4 @@ Design and decisions: the insights repo's ADRs 005 (serving layer) and 015 (Pi a
 
 | # | Step | Repo | State |
 |---|---|---|---|
-| 16 | Timer-driven jobs: optional `timer` key per pipeline; health checks the timer (active, enabled) and fails only a `failed` service, not one that is inactive between runs. First users: tv-daily, radar-transform (`docs/timer-jobs-handoff.md`) | pipeline-monitor | done, not deployed |
+| 16 | Timer-driven jobs: optional `timer` key per pipeline; health checks the timer (active, enabled) and fails only a `failed` service, not one that is inactive between runs. First users: tv-daily, radar-transform (`docs/timer-jobs-handoff.md`) | pipeline-monitor | done (deployed 2026-12-13; both rows ok) |
