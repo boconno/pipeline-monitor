@@ -659,11 +659,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .detail-head h2 { font-size: 20px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;
   margin-bottom: 0; }
-.grid .card { margin-bottom: 14px; }
+.grid .card { margin-bottom: 14px; min-width: 0; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
 .facts dt { color: var(--muted); white-space: nowrap; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .tests { margin: 4px 0 0; padding-left: 18px; }
+.tests code { overflow-wrap: anywhere; }
 code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .legend { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text-2); }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-left: 8px; }

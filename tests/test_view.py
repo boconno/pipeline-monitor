@@ -162,3 +162,9 @@ def test_timer_job_shows_schedule_not_daemon():
     assert "active (waiting)" in detail and "inactive (dead)" in detail
     assert "<h3>Daemon</h3>" not in detail
     assert "daemon inactive" not in detail
+
+
+def test_long_test_names_wrap_inside_their_card():
+    css = page(body())
+    assert ".tests code { overflow-wrap: anywhere; }" in css
+    assert ".grid .card { margin-bottom: 14px; min-width: 0; }" in css
