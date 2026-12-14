@@ -14,8 +14,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from pipeline_monitor.health import Level, assess_host, assess_pipeline
-from pipeline_monitor.report import PipelineReport, Report
+from pipeline_monitor.health import Level, assess_host
+from pipeline_monitor.report import PipelineReport, Report, assess
 
 
 @dataclass(frozen=True)
@@ -119,7 +119,7 @@ def run_strip(p: PipelineReport, now: datetime) -> str:
 
 
 def _assess(p: PipelineReport, now: datetime):
-    return assess_pipeline(unit=p.unit, status=p.status, status_error=p.status_error, now=now)
+    return assess(p, now)
 
 
 # --- summary ---------------------------------------------------------------------------
@@ -408,7 +408,22 @@ def detail_view(p: PipelineReport, now: datetime, data=None) -> str:
 
     u = p.unit
     daemon = [("Service", p.unit_name)]
-    if u is None:
+    if p.timer_name is not None:
+        t = p.timer
+        schedule = [("Timer", p.timer_name)]
+        if t is None:
+            schedule.append(("Timer state", "unavailable"))
+        else:
+            schedule += [
+                ("Timer state", f"{t.active_state} ({t.sub_state})"),
+                ("At boot", "yes" if t.enabled == "enabled" else (t.enabled or "–")),
+            ]
+        schedule += [
+            ("Job", p.unit_name),
+            ("Job state", "unavailable" if u is None else f"{u.active_state} ({u.sub_state})"),
+        ]
+        parts.append(f'<section class="card"><h3>Schedule</h3>{_facts(schedule)}</section>')
+    elif u is None:
         daemon.append(("State", "unavailable"))
     else:
         daemon += [
@@ -421,7 +436,8 @@ def detail_view(p: PipelineReport, now: datetime, data=None) -> str:
             alive = max(1.0, (now - u.active_since).total_seconds())
             daemon.append(("CPU (avg)", f"{100 * u.cpu_seconds / alive:.1f}% of a core"))
         daemon.append(("Restarts", "–" if u.restarts is None else str(u.restarts)))
-    parts.append(f'<section class="card"><h3>Daemon</h3>{_facts(daemon)}</section>')
+    if p.timer_name is None:
+        parts.append(f'<section class="card"><h3>Daemon</h3>{_facts(daemon)}</section>')
 
     s = p.status
     if s is None:

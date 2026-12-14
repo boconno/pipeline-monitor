@@ -2,7 +2,7 @@
 
 Reads only:
 - each pipeline's status file (`<status_root>/<name>/status.json`, see docs/status-contract.md)
-- `systemctl show` for each pipeline's daemon
+- `systemctl show` for each pipeline's daemon (and its timer, for a timer job)
 - host counters from /proc, /sys and statvfs
 
     pipelines            a table for people
@@ -28,15 +28,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pipeline_monitor.contract import NAME_RE, UNIT_RE, ContractError, parse_status
+from pipeline_monitor.contract import NAME_RE, TIMER_RE, UNIT_RE, ContractError, parse_status
 from pipeline_monitor.health import (
     HostState,
     Level,
     UnitState,
     assess_host,
-    assess_pipeline,
 )
-from pipeline_monitor.report import PipelineReport, Report, report_to_dict
+from pipeline_monitor.report import PipelineReport, Report, assess, report_to_dict
 
 DEFAULT_CONFIG = Path("/etc/pipeline-monitor/pipelines.toml")
 DEFAULT_STATUS_ROOT = Path("/var/lib/pipeline-status")
@@ -63,6 +62,7 @@ class PipelineConfig:
     name: str
     unit: str
     user: str  # the service user that writes the status folder
+    timer: str | None = None  # for a oneshot job: the .timer that starts it
 
 
 @dataclass(frozen=True)
@@ -101,8 +101,13 @@ def load_config(path: Path) -> Config:
     pipelines = []
     for i, entry in enumerate(entries):
         where = f"config: pipeline {i + 1}"
-        if not isinstance(entry, dict) or set(entry) != {"name", "unit", "user"}:
-            raise ConfigError(f"{where}: needs exactly name, unit and user")
+        if not isinstance(entry, dict) or not {"name", "unit", "user"} <= set(entry) <= {
+            "name",
+            "unit",
+            "user",
+            "timer",
+        }:
+            raise ConfigError(f"{where}: needs name, unit and user, and optionally timer")
         name, unit, user = entry["name"], entry["unit"], entry["user"]
         if not isinstance(name, str) or not NAME_RE.fullmatch(name):
             raise ConfigError(f"{where}: name must be short and lowercase")
@@ -110,7 +115,10 @@ def load_config(path: Path) -> Config:
             raise ConfigError(f"{where}: unit must be a .service name")
         if not isinstance(user, str) or not USER_RE.fullmatch(user):
             raise ConfigError(f"{where}: user must be a system user name")
-        pipelines.append(PipelineConfig(name, unit, user))
+        timer = entry.get("timer")
+        if timer is not None and (not isinstance(timer, str) or not TIMER_RE.fullmatch(timer)):
+            raise ConfigError(f"{where}: timer must be a .timer name")
+        pipelines.append(PipelineConfig(name, unit, user, timer))
     if len({p.name for p in pipelines}) != len(pipelines):
         raise ConfigError("config: pipeline names must be unique")
     return Config(roots["status_root"], tuple(pipelines), roots["summary_root"])
@@ -308,6 +316,8 @@ def collect(
                 status=status,
                 status_error=error,
                 status_detail=detail,
+                timer_name=p.timer,
+                timer=None if p.timer is None else read_unit(p.timer, runner),
             )
         )
     return Report(
@@ -360,9 +370,14 @@ def format_table(report: Report, now: datetime) -> str:
     rows = [header]
     notes: dict[str, tuple[str, ...]] = {}
     for p in report.pipelines:
-        result = assess_pipeline(unit=p.unit, status=p.status, status_error=p.status_error, now=now)
+        result = assess(p, now)
         notes[p.name] = result.reasons
-        daemon = "?" if p.unit is None else p.unit.sub_state
+        if p.timer_name is None:
+            daemon = "?" if p.unit is None else p.unit.sub_state
+        elif p.unit is not None and p.unit.active_state in ("activating", "active", "failed"):
+            daemon = p.unit.active_state  # the job is running now, or its last run failed
+        else:
+            daemon = "?" if p.timer is None else f"timer {p.timer.sub_state}"
         success = last = dbt = auth = "-"
         if p.status is not None:
             s = p.status.last_success
@@ -396,10 +411,7 @@ def format_table(report: Report, now: datetime) -> str:
 
 def worst_level(report: Report, now: datetime) -> Level:
     levels = [assess_host(report.host).level]
-    levels += [
-        assess_pipeline(unit=p.unit, status=p.status, status_error=p.status_error, now=now).level
-        for p in report.pipelines
-    ]
+    levels += [assess(p, now).level for p in report.pipelines]
     return max(levels)
 
 

@@ -146,3 +146,66 @@ def test_host_warnings():
 def test_host_unknowns_are_fine():
     empty = HostState(None, None, None, None, None, None, None)
     assert assess_host(empty).level is Level.OK
+
+
+# --- timer jobs ------------------------------------------------------------------------
+
+TIMER = UnitState(
+    active_state="active",
+    sub_state="waiting",
+    enabled="enabled",
+    active_since=NOW - timedelta(days=1),
+    memory_bytes=None,
+    cpu_seconds=None,
+    restarts=None,
+)
+JOB_DONE = replace(RUNNING, active_state="inactive", sub_state="dead", enabled="static")
+
+
+def assess_timed(status_doc, *, unit=JOB_DONE, timer=TIMER, now=NOW):
+    return assess_pipeline(
+        unit=unit,
+        status=parse_status(status_doc),
+        status_error=None,
+        now=now,
+        scheduled=True,
+        timer=timer,
+    )
+
+
+def test_timer_job_inactive_between_runs_is_ok(status_doc):
+    assert assess_timed(status_doc).level is Level.OK
+
+
+def test_timer_job_running_now_is_ok(status_doc):
+    unit = replace(JOB_DONE, active_state="activating", sub_state="start")
+    assert assess_timed(status_doc, unit=unit).level is Level.OK
+
+
+def test_timer_job_failed_service_fails(status_doc):
+    result = assess_timed(status_doc, unit=replace(JOB_DONE, active_state="failed"))
+    assert result.level is Level.FAIL
+    assert "job failed" in result.reasons
+
+
+def test_timer_job_stopped_timer_fails(status_doc):
+    timer = replace(TIMER, active_state="inactive", sub_state="dead")
+    result = assess_timed(status_doc, timer=timer)
+    assert result.level is Level.FAIL
+    assert "timer inactive" in result.reasons
+
+
+def test_timer_job_timer_not_enabled_warns(status_doc):
+    result = assess_timed(status_doc, timer=replace(TIMER, enabled="disabled"))
+    assert result.level is Level.WARN
+    assert result.reasons[0].startswith("timer disabled")
+
+
+def test_timer_job_unknown_timer_state(status_doc):
+    assert assess_timed(status_doc, timer=None).level is Level.UNKNOWN
+
+
+def test_timer_job_still_goes_stale(status_doc):
+    result = assess_timed(status_doc, now=NOW + timedelta(days=3))
+    assert result.level is Level.FAIL
+    assert any(r.startswith("stale") for r in result.reasons)

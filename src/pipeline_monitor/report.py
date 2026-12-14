@@ -17,6 +17,7 @@ from typing import Any
 
 from pipeline_monitor.contract import (
     NAME_RE,
+    TIMER_RE,
     UNIT_RE,
     ContractError,
     PipelineStatus,
@@ -24,7 +25,7 @@ from pipeline_monitor.contract import (
     parse_timestamp,
     status_to_dict,
 )
-from pipeline_monitor.health import HostState, UnitState
+from pipeline_monitor.health import Assessment, HostState, UnitState, assess_pipeline
 
 REPORT_VERSION = 1
 MAX_PIPELINES = 20
@@ -41,6 +42,20 @@ class PipelineReport:
     status: PipelineStatus | None
     status_error: str | None  # one of STATUS_ERRORS
     status_detail: str | None  # which field broke the contract; never a value
+    timer_name: str | None = None  # set for a job started by a systemd timer
+    timer: UnitState | None = None
+
+
+def assess(p: PipelineReport, now: datetime) -> Assessment:
+    """Health of one pipeline in a report. The Pi's table and the Mac app both use this."""
+    return assess_pipeline(
+        unit=p.unit,
+        status=p.status,
+        status_error=p.status_error,
+        now=now,
+        scheduled=p.timer_name is not None,
+        timer=p.timer,
+    )
 
 
 @dataclass(frozen=True)
@@ -75,23 +90,33 @@ def report_to_dict(report: Report) -> dict[str, Any]:
             {
                 "name": p.name,
                 "unit_name": p.unit_name,
-                "unit": None
-                if p.unit is None
-                else {
-                    "active_state": p.unit.active_state,
-                    "sub_state": p.unit.sub_state,
-                    "enabled": p.unit.enabled,
-                    "active_since": _iso(p.unit.active_since),
-                    "memory_bytes": p.unit.memory_bytes,
-                    "cpu_seconds": p.unit.cpu_seconds,
-                    "restarts": p.unit.restarts,
-                },
+                "unit": _unit_to_dict(p.unit),
                 "status": None if p.status is None else status_to_dict(p.status),
                 "status_error": p.status_error,
                 "status_detail": p.status_detail,
+                # Only for timer jobs, so a daemon's entry stays as it was.
+                **(
+                    {"timer_name": p.timer_name, "timer": _unit_to_dict(p.timer)}
+                    if p.timer_name is not None
+                    else {}
+                ),
             }
             for p in report.pipelines
         ],
+    }
+
+
+def _unit_to_dict(unit: UnitState | None) -> dict[str, Any] | None:
+    if unit is None:
+        return None
+    return {
+        "active_state": unit.active_state,
+        "sub_state": unit.sub_state,
+        "enabled": unit.enabled,
+        "active_since": _iso(unit.active_since),
+        "memory_bytes": unit.memory_bytes,
+        "cpu_seconds": unit.cpu_seconds,
+        "restarts": unit.restarts,
     }
 
 
@@ -159,18 +184,22 @@ def _parse_host(value: Any) -> HostState:
     return HostState(**{f: _num(doc[f], f"host.{f}", integer=f.endswith("_bytes")) for f in fields})
 
 
+_PIPELINE_KEYS = {"name", "unit_name", "unit", "status", "status_error", "status_detail"}
+_TIMER_KEYS = {"timer_name", "timer"}
+
+
 def _parse_pipeline(value: Any, field: str) -> PipelineReport:
-    doc = _keys(
-        value,
-        field,
-        {"name", "unit_name", "unit", "status", "status_error", "status_detail"},
-    )
+    timed = isinstance(value, dict) and "timer_name" in value
+    doc = _keys(value, field, _PIPELINE_KEYS | (_TIMER_KEYS if timed else set()))
     name = doc["name"]
     if not isinstance(name, str) or not NAME_RE.fullmatch(name):
         raise ContractError(f"{field}.name: expected a short lowercase name")
     unit_name = doc["unit_name"]
     if not isinstance(unit_name, str) or not UNIT_RE.fullmatch(unit_name):
         raise ContractError(f"{field}.unit_name: expected a systemd unit name")
+    timer_name = doc.get("timer_name")
+    if timed and (not isinstance(timer_name, str) or not TIMER_RE.fullmatch(timer_name)):
+        raise ContractError(f"{field}.timer_name: expected a systemd timer name")
     error = doc["status_error"]
     if error is not None and error not in STATUS_ERRORS:
         raise ContractError(f"{field}.status_error: unexpected value")
@@ -187,6 +216,8 @@ def _parse_pipeline(value: Any, field: str) -> PipelineReport:
         status=status,
         status_error=error,
         status_detail=detail,
+        timer_name=timer_name,
+        timer=_parse_unit(doc["timer"], f"{field}.timer") if timed else None,
     )
 
 

@@ -34,7 +34,7 @@ class Level(IntEnum):
 
 @dataclass(frozen=True)
 class UnitState:
-    """What systemd says about a pipeline's daemon."""
+    """What systemd says about a unit: a pipeline's daemon, job or timer."""
 
     active_state: str  # active, inactive, failed, activating, ...
     sub_state: str  # running, dead, ...
@@ -66,10 +66,27 @@ def assess_pipeline(
     status: PipelineStatus | None,
     status_error: str | None,
     now: datetime,
+    scheduled: bool = False,
+    timer: UnitState | None = None,
 ) -> Assessment:
+    """`scheduled` marks a job started by a systemd timer: its service is a oneshot that
+    is inactive between runs, so the timer is what must be active and enabled."""
     findings: list[tuple[Level, str]] = []
 
-    if unit is None:
+    if scheduled:
+        if timer is None:
+            findings.append((Level.UNKNOWN, "timer state unavailable"))
+        elif timer.active_state != "active":
+            findings.append((Level.FAIL, f"timer {timer.active_state}"))
+        elif timer.enabled not in (None, "enabled"):
+            findings.append((Level.WARN, f"timer {timer.enabled} (won't start after a reboot)"))
+        # Between runs the service is inactive, and activating or active while it runs:
+        # all normal. Only a failed service is a problem.
+        if unit is None:
+            findings.append((Level.UNKNOWN, "job state unavailable"))
+        elif unit.active_state == "failed":
+            findings.append((Level.FAIL, "job failed"))
+    elif unit is None:
         findings.append((Level.UNKNOWN, "daemon state unavailable"))
     elif not unit.running:
         findings.append((Level.FAIL, f"daemon {unit.active_state}"))

@@ -12,3 +12,13 @@ summary_root = "/var/lib/pipeline-summary"   # data totals for charts (docs/summ
 name = "amex"                         # folder name: /var/lib/pipeline-status/amex/
 unit = "amex-dagster-daemon.service"  # the daemon to watch
 user = "amex"                         # the service user that writes the status file
+
+# A job started by a systemd timer (a Type=oneshot service) also names its timer. The
+# monitor then checks that the timer is active and enabled; the service being inactive
+# between runs is normal, and only a failed service counts against it.
+#
+# [[pipeline]]
+# name = "nightly"
+# unit = "nightly.service"           # the oneshot job
+# user = "nightly"
+# timer = "nightly.timer"            # the timer that starts it

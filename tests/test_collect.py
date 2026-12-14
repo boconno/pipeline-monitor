@@ -43,6 +43,26 @@ CPUUsageNSec=18446744073709551615
 NRestarts=0
 """
 
+SYSTEMCTL_TIMER_WAITING = """\
+ActiveState=active
+SubState=waiting
+UnitFileState=enabled
+ActiveEnterTimestamp=@1768000000
+MemoryCurrent=[not set]
+CPUUsageNSec=[not set]
+NRestarts=[not set]
+"""
+
+SYSTEMCTL_ONESHOT_DONE = """\
+ActiveState=inactive
+SubState=dead
+UnitFileState=static
+ActiveEnterTimestamp=@1768000000
+MemoryCurrent=[not set]
+CPUUsageNSec=18446744073709551615
+NRestarts=0
+"""
+
 HOST = HostState(86400.0, 0.4, 4_000_000_000, 2_000_000_000, 64_000_000_000, 40_000_000_000, 48.0)
 
 
@@ -97,7 +117,15 @@ def test_missing_config(tmp_path):
         ('[[pipeline]]\nname = "Bad Name"\nunit = "x.service"\nuser = "x"\n', "name"),
         ('[[pipeline]]\nname = "x"\nunit = "x; rm -rf /"\nuser = "x"\n', "unit"),
         ('[[pipeline]]\nname = "x"\nunit = "x.service"\nuser = "root;"\n', "user"),
-        ('[[pipeline]]\nname = "x"\nunit = "x.service"\n', "exactly"),
+        ('[[pipeline]]\nname = "x"\nunit = "x.service"\n', "needs name, unit and user"),
+        (
+            '[[pipeline]]\nname = "x"\nunit = "x.service"\nuser = "x"\nextra = "y"\n',
+            "needs name, unit and user",
+        ),
+        (
+            '[[pipeline]]\nname = "x"\nunit = "x.service"\nuser = "x"\ntimer = "x.service"\n',
+            "timer",
+        ),
         ('status_root = "relative"\n', "absolute"),
         ("extra = 1\n", "unknown"),
         (
@@ -353,3 +381,92 @@ def test_table_explains_permission_denied(setup):
     table = format_table(replace(report, pipelines=(denied,)), NOW)
     assert "sudo -u monitor pipelines" in table
     assert "sudo -u monitor" not in format_table(report, NOW)
+
+
+# --- timer jobs ------------------------------------------------------------------------
+
+
+@pytest.fixture
+def timer_setup(tmp_path, status_doc):
+    root = tmp_path / "status"
+    (root / "example").mkdir(parents=True)
+    (root / "example" / "status.json").write_text(json.dumps(status_doc))
+    config = tmp_path / "pipelines.toml"
+    config.write_text(
+        f'status_root = "{root}"\n'
+        "[[pipeline]]\n"
+        'name = "example"\nunit = "example-job.service"\nuser = "example"\n'
+        'timer = "example-job.timer"\n'
+    )
+    return root, config
+
+
+def _timer_report(timer_setup, outputs):
+    _, config = timer_setup
+    return collect(load_config(config), now=NOW, runner=fake_runner(outputs), host=HOST)
+
+
+def test_load_config_timer(timer_setup):
+    _, config = timer_setup
+    (p,) = load_config(config).pipelines
+    assert p.timer == "example-job.timer"
+
+
+def test_timer_job_between_runs_is_ok(timer_setup):
+    report = _timer_report(
+        timer_setup,
+        {
+            "example-job.service": SYSTEMCTL_ONESHOT_DONE,
+            "example-job.timer": SYSTEMCTL_TIMER_WAITING,
+        },
+    )
+    (p,) = report.pipelines
+    assert p.timer_name == "example-job.timer" and p.timer.sub_state == "waiting"
+    table = format_table(report, NOW)
+    row = next(line.split() for line in table.splitlines() if line.startswith("example"))
+    assert row[1:4] == ["ok", "timer", "waiting"]
+    assert worst_level(report, NOW) is Level.OK
+
+
+def test_timer_job_with_stopped_timer_fails(timer_setup):
+    stopped = SYSTEMCTL_TIMER_WAITING.replace("=active", "=inactive").replace("waiting", "dead")
+    report = _timer_report(
+        timer_setup,
+        {"example-job.service": SYSTEMCTL_ONESHOT_DONE, "example-job.timer": stopped},
+    )
+    assert "  - timer inactive" in format_table(report, NOW)
+    assert worst_level(report, NOW) is Level.FAIL
+
+
+def test_timer_job_report_round_trip(timer_setup):
+    report = _timer_report(
+        timer_setup,
+        {
+            "example-job.service": SYSTEMCTL_ONESHOT_DONE,
+            "example-job.timer": SYSTEMCTL_TIMER_WAITING,
+        },
+    )
+    doc = report_to_dict(report)
+    assert doc["pipelines"][0]["timer_name"] == "example-job.timer"
+    parsed = parse_report(json.loads(json.dumps(doc)))
+    assert report_to_dict(parsed) == doc
+
+
+def test_daemon_report_has_no_timer_keys(setup):
+    # Older Mac apps reject unknown keys, so daemons' entries must not change.
+    doc = report_to_dict(_report(setup))
+    assert "timer_name" not in doc["pipelines"][0]
+
+
+def test_report_rejects_bad_timer_name(timer_setup):
+    doc = report_to_dict(_timer_report(timer_setup, {}))
+    doc["pipelines"][0]["timer_name"] = "x.service"
+    with pytest.raises(ValueError, match="timer_name"):
+        parse_report(doc)
+
+
+def test_report_rejects_timer_without_name(timer_setup):
+    doc = report_to_dict(_timer_report(timer_setup, {}))
+    del doc["pipelines"][0]["timer_name"]
+    with pytest.raises(ValueError, match="unexpected or missing keys"):
+        parse_report(doc)

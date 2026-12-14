@@ -148,3 +148,17 @@ def test_tooltip_uses_text_not_markup():
 
     tip_code = JS[JS.index("function showTip") : JS.index("function hideTip")]
     assert "textContent" in tip_code and "innerHTML" not in tip_code
+
+
+def test_timer_job_shows_schedule_not_daemon():
+    doc = report_to_dict(demo_report(NOW))
+    cards = doc["pipelines"][0]
+    cards["timer_name"] = "cards-job.timer"
+    cards["timer"] = dict(cards["unit"], sub_state="waiting")
+    cards["unit"] = dict(cards["unit"], active_state="inactive", sub_state="dead")
+    html = render_body(Snapshot(parse_report(doc), NOW, None), NOW)
+    detail = html[html.index('id="view-p-cards"') : html.index('id="view-p-sleep"')]
+    assert "Schedule" in detail and "cards-job.timer" in detail
+    assert "active (waiting)" in detail and "inactive (dead)" in detail
+    assert "<h3>Daemon</h3>" not in detail
+    assert "daemon inactive" not in detail

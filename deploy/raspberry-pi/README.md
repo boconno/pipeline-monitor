@@ -143,6 +143,11 @@ Repeat steps 2 and 3 without the key: `sudo .../setup.sh` keeps the existing key
 config. To change which pipelines are watched: `sudo -e /etc/pipeline-monitor/pipelines.toml`,
 then rerun `setup.sh` so new pipelines get their status folders.
 
+A job started by a systemd timer needs `timer = "<job>.timer"` in its entry (see
+`pipelines.toml.example`); without it the row shows fail ("daemon inactive") between runs.
+Restart the Mac app (or update it) before adding a `timer` key: older app versions reject
+reports that carry one.
+
 ## Removing access
 
 To cut the Mac app off at once: `sudo rm /var/lib/pipeline-monitor/.ssh/authorized_keys`.

@@ -1,7 +1,9 @@
 # Handoff: support timer-driven pipelines (from tv-watch-log, 2026-12-12)
 
-Written from a tv-watch-log session; not yet acted on. Pick it up in a
-pipeline-monitor session.
+Written from a tv-watch-log session. **Done 2026-12-13 (plan step 16):** pipelines.toml
+takes an optional `timer = "<job>.timer"`, and health then follows the suggestion below.
+Affected entries on the Pi: `tv-daily` (`tv-daily.timer`) and `radar-transform`
+(`radar-transform.timer`).
 
 ## Problem
 
